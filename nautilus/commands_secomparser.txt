@@ -1,0 +1,180 @@
+01/01    Service_Ping                               args=[] tx=4 rxbuf=4
+01/02    Service_GetProductId                       args=[] tx=4 rxbuf=64
+01/03    Service_GetSwVersion                       args=[] tx=4 rxbuf=10
+01/04    Service_GetProtocolVersion                 args=[] tx=4 rxbuf=10
+01/05    Service_GetSerial                          args=[] tx=4 rxbuf=12
+01/06    Service_EnterDfu                           args=[] tx=4 rxbuf=6
+01/07    Service_GetReleaseInfo                     args=[] tx=4 rxbuf=64
+01/08    Service_GetNumberOfSubDevices              args=[] tx=4 rxbuf=6
+01/09    Service_GetSubDevicesConnected             args=[] tx=4 rxbuf=6
+02/01    Prod_GetTestMode                           args=[] tx=4 rxbuf=6
+02/02    Prod_SetTestMode                           args=['t'] tx=6 rxbuf=4
+02/03    Prod_WarmReboot                            args=[] tx=4 rxbuf=4
+02/04    Prod_ControlLed                            args=['h', 'h'] tx=8 rxbuf=4
+02/05    Prod_EnablePairing                         args=['t', 'j', 'h', 't'] tx=14 rxbuf=4
+02/06    Prod_Connect                               args=[] tx=4 rxbuf=4
+02/07    Prod_Disconnect                            args=[] tx=4 rxbuf=4
+02/08    Prod_IsPaired                              args=['j', 'h', 't'] tx=12 rxbuf=6
+02/09    Prod_IsInPairingMode                       args=[] tx=4 rxbuf=6
+02/10    Prod_IsConnected                           args=[] tx=4 rxbuf=6
+02/11    Prod_IsDisconnected                        args=[] tx=4 rxbuf=6
+02/12    Prod_IsAudioOpen                           args=[] tx=4 rxbuf=6
+02/13    Prod_IsAudioClosed                         args=[] tx=4 rxbuf=6
+02/14    Prod_GetConnectedDeviceBdAddr              args=[] tx=4 rxbuf=12
+02/15    Prod_GetNbrLinkKeys                        args=[] tx=4 rxbuf=6
+02/16    Prod_GetLinkKey                            args=['a'] tx=6 rxbuf=48
+02/17    Prod_ClearLinkKeys                         args=[] tx=4 rxbuf=4
+02/18    Prod_GetBdAddr                             args=[] tx=4 rxbuf=12
+02/19    Prod_ReadCalibrationData                   args=['t', 't'] tx=8 rxbuf=86
+02/20    Prod_StoreCalibrationData                  args=['t', 't', 't', 't'] tx=90 rxbuf=4
+02/21    Prod_GetTestManagerState                   args=[] tx=4 rxbuf=6
+02/22    Prod_StartMicTest                          args=['t', 't', 't', 't', 't'] tx=18 rxbuf=4
+02/23    Prod_GetMicTestResult                      args=[] tx=4 rxbuf=90
+02/24    Prod_IsMeasurementComplete                 args=[] tx=4 rxbuf=6
+02/25    Prod_KalimbaWarmReset                      args=[] tx=4 rxbuf=6
+02/26    Prod_KalimbaLoadImage                      args=['h'] tx=6 rxbuf=6
+02/27    Prod_VolControl                            args=['h'] tx=6 rxbuf=4
+02/28    Prod_SetLinkKey                            args=['t', 't'] tx=50 rxbuf=4
+02/29    Prod_ConfigureDspFeatureList               args=['t'] tx=12 rxbuf=4
+02/30    Prod_OpenAudio                             args=['h', 'j', 'h', 't'] tx=14 rxbuf=4
+02/31    Prod_CloseAudio                            args=['j', 'h', 't'] tx=12 rxbuf=4
+02/32    Prod_ConfigureSideTone                     args=['h', 'h'] tx=8 rxbuf=4
+02/33    Prod_Dhsg_Read                             args=['h=0x1'] tx=6 rxbuf=8
+02/33    Prod_Dhsg_Write                            args=['h=0x2', 't'] tx=8 rxbuf=6
+03/00    Dev_Dsp_GetDm                              args=['h=0x1', 'j'] tx=10 rxbuf=12
+03/00    Dev_Dsp_SetDm                              args=['h=0x2', 'j', 'j'] tx=14 rxbuf=6
+03/01    Dev_Vm_GetDm                               args=['h=0x1', 't'] tx=8 rxbuf=8
+03/01    Dev_Vm_GetDmBlock                          args=['h=0x2', 't', 't'] tx=10 rxbuf=86
+03/01    Dev_Vm_SetDm                               args=['h=0x3', 't', 't'] tx=10 rxbuf=6
+03/01    Dev_Vm_SetDmBlock                          args=['h=0x4', 't', 't', 't'] tx=90 rxbuf=6
+03/01    Dev_Vm_Sem_GetMaxNumDelayedEvents          args=['h=0x0', 'h=0x0'] tx=8 rxbuf=10
+03/02    Dev_GetPanicList                           args=[] tx=4 rxbuf=24
+03/03    Dev_ClearPanicList                         args=[] tx=4 rxbuf=4
+03/04    Dev_GetTemperature                         args=['t'] tx=6 rxbuf=6
+03/05    Dev_GetLinkQuality                         args=[] tx=4 rxbuf=8
+03/06    Dev_GetRssi                                args=[] tx=4 rxbuf=8
+03/07    Dev_UpdateGain                             args=['t'] tx=6 rxbuf=4
+03/08    Dev_ReadCurrentGain                        args=['t', 't'] tx=8 rxbuf=10
+03/09    Dev_ReadSampleRate                         args=['t'] tx=6 rxbuf=6
+03/10    Dev_EnableAudioLoopBack                    args=['t', 't', 't'] tx=10 rxbuf=4
+03/11    Dev_GetBatteryVoltageLevel                 args=[] tx=4 rxbuf=8
+03/12    Dev_GetChargingStatus                      args=[] tx=4 rxbuf=6
+03/13    Dev_ConfigureIIRCodecFilter                args=['t', 't'] tx=28 rxbuf=4
+03/14    Dev_SetIIRCodecFilter                      args=[] tx=4 rxbuf=6
+03/15    Dev_GetIIRCodecFilterConfig                args=['t'] tx=6 rxbuf=28
+03/16    Dev_GetCurrentSetIIRCodecFilter            args=[] tx=4 rxbuf=28
+03/17    Dev_ConfigureDspDebugFeatureList           args=['t'] tx=12 rxbuf=4
+03/18    Dev_GetPSKey                               args=['t'] tx=6 rxbuf=86
+03/19    Dev_SetPSKey                               args=['t', 't', 't'] tx=88 rxbuf=4
+03/1a    Dev_GetRXPacketStatistic                   args=['t'] tx=6 rxbuf=14
+04/01    Application_AvailableCodecs                args=[] tx=4 rxbuf=24
+04/04    Application_GetAudioDetect                 args=[] tx=4 rxbuf=10
+04/05    Application_SetAudioDetect                 args=['t', 't', 't'] tx=10 rxbuf=4
+04/06    Application_ControlPtsMode                 args=['t'] tx=6 rxbuf=4
+04/07    Application_ControlAudioTransfer           args=['t'] tx=6 rxbuf=4
+04/08    Application_TransferAudio                  args=['t'] tx=6 rxbuf=4
+04/09    Application_ControlA2dpPtsMode             args=['t'] tx=6 rxbuf=4
+04/10    Application_CodecSelection                 args=['t'] tx=6 rxbuf=4
+05/01    Call_MemDial                               args=['t'] tx=6 rxbuf=4
+05/02    Call_DefaultCallerId                       args=[] tx=4 rxbuf=4
+05/03    Call_Redial                                args=['t'] tx=6 rxbuf=4
+05/04    Call_SetSignalStrength                     args=['t'] tx=6 rxbuf=4
+05/05    Call_Roaming                               args=['t'] tx=6 rxbuf=4
+05/06    Call_SetBattLevel                          args=['t'] tx=6 rxbuf=4
+05/07    Call_SetPacketType                         args=['t'] tx=6 rxbuf=4
+05/08    Call_SetWideBandSpeechNegotiation          args=['t'] tx=6 rxbuf=4
+05/09    Call_SendAtCommand                         args=['c'] tx=84 rxbuf=6
+05/0a    Call_SetAtCmdSniff                         args=['t'] tx=6 rxbuf=4
+05/0b    Call_TransferAudio                         args=['t'] tx=6 rxbuf=4
+05/0c    Call_SetPhoneNumber                        args=['t', 't', 'c'] tx=88 rxbuf=6
+05/0d    Call_OpenAudioInAg                         args=['t'] tx=6 rxbuf=4
+05/0e    Call_AvailableCodecs                       args=[] tx=4 rxbuf=24
+05/0f    Call_CodecSelection                        args=['t'] tx=6 rxbuf=4
+05/10    Call_OpenAudio                             args=['h', 'j', 'h', 't'] tx=14 rxbuf=4
+05/11    Call_CloseAudio                            args=['j', 'h', 't'] tx=12 rxbuf=4
+05/12    Call_GetAudioState                         args=[] tx=4 rxbuf=6
+05/13    Call_SetCallIndicatorMode                  args=['t'] tx=6 rxbuf=4
+05/14    Call_AutoAnswer                            args=['t'] tx=6 rxbuf=4
+05/15    Call_AutomaticAudioTransfer                args=['t'] tx=6 rxbuf=4
+05/16    Call_SetServiceAvailability                args=['t'] tx=6 rxbuf=4
+05/17    Call_SetStereoConferenceMode               args=['t'] tx=6 rxbuf=4
+05/18    Call_GetStereoConferenceMode               args=[] tx=4 rxbuf=6
+06/01    Device_AddAuthDevice                       args=['j', 'h', 't', 't', 't', 'h', 't'] tx=34 rxbuf=6
+06/02    Device_GetAuthDevice                       args=['t', 'j', 'h', 't'] tx=14 rxbuf=34
+06/03    Device_AddAuthDeviceAttributes             args=['t', 'j', 'h', 't', 't', 't'] tx=76 rxbuf=16
+06/04    Device_GetAuthDeviceAttributes             args=['t', 'j', 'h', 't', 't'] tx=16 rxbuf=76
+06/05    Device_ActiveConnect                       args=['t'] tx=6 rxbuf=4
+06/06    Device_OverrideLinkPolicy                  args=['t', 'j', 'h', 't', 't', 't'] tx=76 rxbuf=6
+06/07    Device_ResetLinkPolicy                     args=['t', 'j', 'h', 't'] tx=14 rxbuf=6
+06/08    Device_SetDiscoverableMode                 args=['t'] tx=6 rxbuf=4
+06/09    Device_EnablePairing                       args=['t', 'j', 'h', 't'] tx=14 rxbuf=4
+06/0a    Device_Connect                             args=[] tx=4 rxbuf=4
+06/0b    Device_Disconnect                          args=[] tx=4 rxbuf=4
+06/0c    Device_IsPaired                            args=['j', 'h', 't'] tx=12 rxbuf=6
+06/0d    Device_IsInPairingMode                     args=[] tx=4 rxbuf=6
+06/0e    Device_IsConnected                         args=[] tx=4 rxbuf=6
+06/0f    Device_IsDisconnected                      args=[] tx=4 rxbuf=6
+06/10    Device_GetConnectedDeviceBdAddr            args=[] tx=4 rxbuf=12
+06/11    Device_GetNbrLinkKeys                      args=[] tx=4 rxbuf=6
+06/12    Device_GetLinkKey                          args=['a'] tx=6 rxbuf=48
+06/13    Device_ClearLinkKeys                       args=[] tx=4 rxbuf=4
+06/14    Device_GetBdAddr                           args=[] tx=4 rxbuf=12
+06/15    Device_GetAuthDeviceIdentifier             args=['t', 'j', 'h', 't'] tx=14 rxbuf=18
+07/01    Tone_SetAudioPromptsMode                   args=['h'] tx=6 rxbuf=4
+08/01    Input_GetPioState                          args=[] tx=4 rxbuf=8
+08/02    Input_SimulateEvent                        args=['j', 'j', 't'] tx=14 rxbuf=4
+08/03    Input_GetPseudoState                       args=[] tx=4 rxbuf=8
+08/04    Input_GetADC                               args=['h'] tx=6 rxbuf=6
+09/01    USB_GetProductString                       args=[] tx=4 rxbuf=84
+09/ef    USB_HID_Configure                          args=['h=0x1', 't', 't'] tx=10 rxbuf=8
+09/ef    USB_HID_GetType                            args=['h=0x2'] tx=6 rxbuf=8
+09/ef    USB_HID_SetType                            args=['h=0x3', 't'] tx=8 rxbuf=6
+0a/01    Sound_GetAudioDetect                       args=[] tx=4 rxbuf=10
+0a/02    Sound_SetAudioDetect                       args=['t', 't', 't'] tx=10 rxbuf=4
+0a/03    Sound_SetExternalisation                   args=['t'] tx=6 rxbuf=4
+0a/04    Sound_GetExternalisation                   args=[] tx=4 rxbuf=6
+0a/05    Sound_SetSecureConference                  args=['t'] tx=6 rxbuf=4
+0a/06    Sound_GetSecureConference                  args=[] tx=4 rxbuf=6
+0b/01    Exception_GetPanicList                     args=[] tx=4 rxbuf=24
+0b/02    Exception_ClearPanicList                   args=[] tx=4 rxbuf=4
+0c/01    Dsp_GetDm                                  args=['j'] tx=8 rxbuf=10
+0c/02    Dsp_SetDm                                  args=['j', 'j'] tx=12 rxbuf=4
+0c/03    Dsp_ConfigureDspDebugFeatureList           args=['t'] tx=12 rxbuf=4
+0c/04    Dsp_ConfigureDspFeatureList                args=['t'] tx=12 rxbuf=4
+0c/05    Dsp_KalimbaReset                           args=[] tx=4 rxbuf=6
+0c/06    Dsp_KalimbaLoadImage                       args=['h'] tx=6 rxbuf=6
+0d/01    Vm_GetDm                                   args=['t'] tx=6 rxbuf=6
+0d/02    Vm_GetDmBlock                              args=['t', 't'] tx=8 rxbuf=84
+0d/03    Vm_SetDm                                   args=['t', 't'] tx=8 rxbuf=4
+0d/04    Vm_SetDmBlock                              args=['t', 't', 't'] tx=88 rxbuf=4
+0e/01    HW_GetTemperature                          args=['t'] tx=6 rxbuf=6
+0f/01    RF_GetLinkQuality                          args=[] tx=4 rxbuf=8
+0f/02    RF_GetRssi                                 args=[] tx=4 rxbuf=8
+0f/03    RF_GetRXPacketStatistic                    args=['t'] tx=6 rxbuf=14
+10/01    SpeakerMic_UpdateGain                      args=['t'] tx=6 rxbuf=4
+10/02    SpeakerMic_ReadCurrentGain                 args=['t', 't'] tx=8 rxbuf=10
+10/03    SpeakerMic_ReadSampleRate                  args=['t'] tx=6 rxbuf=6
+10/04    SpeakerMic_EnableAudioLoopBack             args=['t', 't', 't'] tx=10 rxbuf=4
+10/05    SpeakerMic_ReadCalibrationData             args=['t', 't'] tx=8 rxbuf=86
+10/06    SpeakerMic_StoreCalibrationData            args=['t', 't', 't', 't'] tx=90 rxbuf=4
+10/07    SpeakerMic_VolControl                      args=['h'] tx=6 rxbuf=4
+10/08    SpeakerMic_ConfigureIIRCodecFilter         args=['t', 't'] tx=28 rxbuf=4
+10/09    SpeakerMic_SetIIRCodecFilter               args=[] tx=4 rxbuf=6
+10/0a    SpeakerMic_GetIIRCodecFilterConfig         args=['t'] tx=6 rxbuf=28
+10/0b    SpeakerMic_GetCurrentSetIIRCodecFilter     args=[] tx=4 rxbuf=28
+10/0c    SpeakerMic_ConfigureSideTone               args=['h', 'h'] tx=8 rxbuf=4
+10/0d    SpeakerMic_SetCurrentGain                  args=['t', 't', 's', 's'] tx=12 rxbuf=4
+10/0e    SpeakerMic_SetLimiter                      args=['h'] tx=6 rxbuf=6
+11/01    Flash_GetPSKey                             args=['t'] tx=6 rxbuf=86
+11/02    Flash_SetPSKey                             args=['t', 't', 't'] tx=88 rxbuf=4
+12/01    Battery_GetBatteryVoltageLevel             args=[] tx=4 rxbuf=8
+12/02    Battery_GetChargingStatus                  args=[] tx=4 rxbuf=6
+13/01    Boot_GetBootMode                           args=[] tx=4 rxbuf=6
+13/02    Boot_SetBootMode                           args=['t'] tx=6 rxbuf=4
+13/03    Boot_WarmReboot                            args=[] tx=4 rxbuf=4
+14/01    Output_ControlLed                          args=['h', 'h'] tx=8 rxbuf=4
+15/01    Dhsg_Read                                  args=[] tx=4 rxbuf=6
+15/02    Dhsg_Write                                 args=['t'] tx=6 rxbuf=4
+16/01    BLE_SetMode                                args=['t'] tx=6 rxbuf=4
+17/01    ANC_GetData                                args=['t', 't'] tx=8 rxbuf=6
+17/02    ANC_SetData                                args=['t', 't', 't'] tx=10 rxbuf=4

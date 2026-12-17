@@ -1,0 +1,23 @@
+# Firmware and everything derived from it: copyrighted, and the dump contains pairing data
+/firmware/
+*.bin
+*.dfu
+*.app
+*.kap
+*.sbc
+*.wav
+/disasm/vm.asm
+/disasm/vm.le
+/disasm/project/
+/ghidra-mcp/comparison/*.c
+
+# Local tools, third-party modules without a clear licence, private logs
+/ghidra-mcp/runtime/
+/ghidra-mcp/SamXAP2/
+/nautilus/nautilus_scan.py
+*.log
+/local/
+/.claude/
+
+__pycache__/
+*.pyc

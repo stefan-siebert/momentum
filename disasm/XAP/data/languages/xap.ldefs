@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<language_definitions>
+  <language processor="XAP"
+            endian="little"
+            size="32"
+            variant="default"
+            version="1.0"
+            slafile="xap.sla"
+            processorspec="xap.pspec"
+            id="xap:LE:32:default">
+    <description>Cambridge Consultants XAP2/XAP2+ (CSR BlueCore application core; CSR8675 / Sena 50S)</description>
+    <compiler name="default" spec="xap.cspec" id="default"/>
+  </language>
+</language_definitions>
+

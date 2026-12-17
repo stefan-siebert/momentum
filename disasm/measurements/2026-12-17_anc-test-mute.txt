@@ -1,0 +1,29 @@
+0x8E  PWR_READ 0x3F 0x3F 0x3F  last: MICS MICS_CP LINE MIC HPH PWRUP_COMPLETE
+0x8C  PWR_READ 0x3F 0x3F 0x3F  last: MICS MICS_CP LINE MIC HPH PWRUP_COMPLETE
+ before 0x8E  ANC_MODE 0x9F (OP2)  PWR_READ 0x3F  EVAL 0x00  monitor off  mic mute none
+ before 0x8C  ANC_MODE 0x9F (OP2)  PWR_READ 0x3F  EVAL 0x00  monitor off  mic mute none
+EVAL set. Restoring after about 10 s, immediately with Ctrl+C.
+  0.06s 0x8E  ANC_MODE 0x9F (OP2)  PWR_READ 0x3F  EVAL 0x03  monitor off  mic mute L+R
+  0.12s 0x8C  ANC_MODE 0x9F (OP2)  PWR_READ 0x3F  EVAL 0x03  monitor off  mic mute L+R
+  1.06s 0x8E  ANC_MODE 0x9F (OP2)  PWR_READ 0x3F  EVAL 0x03  monitor off  mic mute L+R
+  1.12s 0x8C  ANC_MODE 0x9F (OP2)  PWR_READ 0x3F  EVAL 0x03  monitor off  mic mute L+R
+  2.06s 0x8E  ANC_MODE 0x9F (OP2)  PWR_READ 0x3F  EVAL 0x03  monitor off  mic mute L+R
+  2.12s 0x8C  ANC_MODE 0x9F (OP2)  PWR_READ 0x3F  EVAL 0x03  monitor off  mic mute L+R
+  3.06s 0x8E  ANC_MODE 0x9F (OP2)  PWR_READ 0x3F  EVAL 0x03  monitor off  mic mute L+R
+  3.12s 0x8C  ANC_MODE 0x9F (OP2)  PWR_READ 0x3F  EVAL 0x03  monitor off  mic mute L+R
+  4.06s 0x8E  ANC_MODE 0x9F (OP2)  PWR_READ 0x3F  EVAL 0x03  monitor off  mic mute L+R
+  4.12s 0x8C  ANC_MODE 0x9F (OP2)  PWR_READ 0x3F  EVAL 0x03  monitor off  mic mute L+R
+  5.06s 0x8E  ANC_MODE 0x9F (OP2)  PWR_READ 0x3F  EVAL 0x03  monitor off  mic mute L+R
+  5.12s 0x8C  ANC_MODE 0x9F (OP2)  PWR_READ 0x3F  EVAL 0x03  monitor off  mic mute L+R
+  6.06s 0x8E  ANC_MODE 0x9F (OP2)  PWR_READ 0x3F  EVAL 0x03  monitor off  mic mute L+R
+  6.12s 0x8C  ANC_MODE 0x9F (OP2)  PWR_READ 0x3F  EVAL 0x03  monitor off  mic mute L+R
+  7.06s 0x8E  ANC_MODE 0x9F (OP2)  PWR_READ 0x3F  EVAL 0x03  monitor off  mic mute L+R
+  7.12s 0x8C  ANC_MODE 0x9F (OP2)  PWR_READ 0x3F  EVAL 0x03  monitor off  mic mute L+R
+  8.06s 0x8E  ANC_MODE 0x9F (OP2)  PWR_READ 0x3F  EVAL 0x03  monitor off  mic mute L+R
+  8.12s 0x8C  ANC_MODE 0x9F (OP2)  PWR_READ 0x3F  EVAL 0x03  monitor off  mic mute L+R
+  9.06s 0x8E  ANC_MODE 0x9F (OP2)  PWR_READ 0x3F  EVAL 0x03  monitor off  mic mute L+R
+  9.12s 0x8C  ANC_MODE 0x9F (OP2)  PWR_READ 0x3F  EVAL 0x03  monitor off  mic mute L+R
+Original EVAL values restored and verified.
+ANC_MODE and EVAL matched the expected values in all samples.
+ after 0x8E  ANC_MODE 0x9F (OP2)  PWR_READ 0x3F  EVAL 0x00  monitor off  mic mute none
+ after 0x8C  ANC_MODE 0x9F (OP2)  PWR_READ 0x3F  EVAL 0x00  monitor off  mic mute none

@@ -1,0 +1,209 @@
+# MOMENTUM M2 AEBT: Nautilus protocol
+
+As of 2026-12-17
+
+## WARNING
+- **`01/06` = `Service_EnterDfu`: NEVER SEND IT CASUALLY**, only deliberately to read out the firmware
+  (see below). The headphones are out of action until they are restarted. It was sent by accident twice on
+  2026-12-15 (by a scan and by `nautilus_check.py`), and both times the headphones started blinking.
+  The earlier suspicion against 01/08, 01/09 and 01/0E was wrong.
+- **Never write firmware** (DFU_DNLOAD), not even your own backup: this is untested, and the
+  `.dfu` files from the Sennheiser Updater are for other devices.
+- Do not scan blindly. Dangerous even without data: 02/17 and 06/13 (clear pairings),
+  02/03 and 13/03 (reboot), 02/25 and 0C/05 (DSP reset).
+- Writing to flash, PSKeys, memory or calibration (11/02, 03/19, 0D/03-04, 0C/02, 10/06, 02/20)
+  can damage the device permanently.
+- USB HID: both times a GAIA frame with checksum (flags=1) was sent, a USB reset occurred.
+
+## DFU mode
+There are two stages. Both show up as 1395:ffff (tested over USB on 2026-12-17):
+1. **Intermediate stage** after 01/06: a Bluetooth adapter (btusb, created as hciX, the timeout does not matter)
+   plus DFU interface 2 (fe/01/01). GETSTATUS = `appIDLE`. Reading out does not work here yet.
+2. **Real DFU mode** after `DFU_DETACH` + USB reset: only DFU interface 0 (fe/01/02) is left,
+   GETSTATUS = `dfuIDLE`.
+- Attributes 0x07: download, upload, manifestation tolerant; transfer size 1023; DFU version 1.01
+- **Way out of both stages: unplug the USB cable, plug it in again, switch on.** After that the device came
+  back as 1395:004b each time, with Nautilus and Bluetooth working.
+- After 01/06 without a cable (2026-12-15): odd blinking, buttons do not respond, Bluetooth disconnected.
+  When plugged in, the device restarts and shows up as 1395:004c, not as a DFU device. So for
+  DFU mode the cable must already be plugged in when the command is sent.
+
+## Transport
+- Bluetooth Classic, RFCOMM, service "Nautilus", UUID 1ddce62a-ecb1-4455-8153-0743c87aec9f
+- The channel has always been 2 so far; better look it up via SDP (`sdp_dump.py <MAC>`)
+- No GAIA service and no SPP (0x1101) in SDP
+
+## Frame (fields are u16 little endian)
+    EB FE | 0001 | type | 0000 | length | CRC | group | command | data | 2A
+- Length and CRC-8 (poly 0x07, init 0xFF) cover group + command + data
+- Escaping: 2A -> 3F 2F, 3F -> 3F 3F
+- An additional 2A before the first frame of a connection
+- Type 0x0001: request/response; 0x1001: rejection (interpretation)
+- 0x1001 with group only: unknown group; with group + command: unknown command (interpretation)
+
+## USB HID (tested: ping 01/01 is answered, `usb_ping.py`)
+    01 | EB FE | 0001 | 0004 | 0000 | length | CRC | group | command | data, padded with 00 to 107 bytes
+- Report ID 01, device 1395:004c (switched off) or 1395:004b (switched on), read and write via hidraw (reply after about 10 ms)
+- Differences from Bluetooth: type 0x0004 instead of 0x0001, no 2A, no escaping
+- The fourth field is the device address, 0 = main device
+- 004b is also a USB sound card and sends media keys as report 2. Nautilus works the same way there:
+  `../momentum info` succeeded on 2026-12-17 (01/02-05, 12/01, 12/02).
+- The udev rule must cover both IDs: [70-momentum.rules](../udev/70-momentum.rules), idProduct 004[bc]
+- 01/06 (EnterDfu) starts DFU mode here too, see above.
+
+## Firmware backup (successful on 2026-12-17)
+- Two identical reads of 1615344 bytes each. The dump is not included in this repository.
+- Format `CSR-dfu2`, length in the header (u32 LE at offset 0x0A) = file size, ends with the `iFel` block.
+  The 16-byte DFU suffix ("UFD") is missing.
+- Open: whether this is the whole flash and whether it could be written back. Not a proven recovery image.
+- **Do not share your dump: it contains settings with a pairing** (address of the paired adapter and
+  very likely the link key), see "Image layout".
+- The last 128 bytes of the stack are zero in the dump, while the MB Pro 1 file has data there. This is
+  probably an RSA-1024 signature that is missing from the readout. Writing it back would then likely be rejected.
+- Script: `dfu_read_firmware.py <output prefix> <USB port>`. **Starts without asking**: 01/06, DFU_DETACH,
+  USB reset, two reads. It writes no firmware to the headphones. `lsusb -t` helps to find the port.
+- Access needs an additional udev rule for the DFU device. Remove it afterwards:
+  `SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="1395", TAG+="uaccess"`
+
+## Image layout (2026-12-17)
+All offsets refer to the dump of version 1.0.14. Words are u16 LE, 32-bit values have the high word first
+(except in the header).
+
+| Offset | Content |
+|---|---|
+| 0x0 | Header `CSR-dfu2`, file size at 0x0A, stack size (u32 LE) at 0x78 |
+| 0x4C8 | Build name as UTF-16LE (missing here in the updater files) |
+| 0x5D6 | Loader + stack, starts with `CSRbcfw1`, 0xB4AC0 bytes |
+| 0xB5096 | Settings (PSKeys): `[1][count]`, then `[2][key][length in words][data]` each; 51 entries |
+| 0xB5484 | File system `iFel` (= "File" with swapped bytes), up to 0x18A5D4 |
+
+- Stack build: `gdn_16unified_fl_bt4.0_26h_1304260705_ble_encr128 2013-04-26` (gdn = probably Gordon)
+- Loader: part of the firmware and, like the stack, made by CSR. The header names the same build for `LOADER=`
+  and `STACK=`, at 0x10 (ASCII, shortened) and 0x4C8 (UTF-16LE, complete). The stack block also
+  contains `CSR - bc7` at 0xAE164 (probably BlueCore 7, fits the CSR8670).
+  - Interpretation: in the intermediate DFU stage the normal firmware is still running. The loader provides the real DFU mode.
+  - Open: whether a DFU update overwrites the loader and whether the chip has emergency boot code in ROM.
+    With a damaged loader, USB will probably no longer help. That would leave only SPI (open the device,
+    test points and adapter needed, access possibly locked; untested).
+- File system: magic, size in words (u32), number of entries (u16), then 12 bytes each:
+  name offset with flags in the top bits (0x80 = directory), data offset or first child entry,
+  length in bytes or number of children. Offsets are in words from the magic, entries count from 1.
+- Unpack: `fw_unpack.py <image.bin> <new directory>`; the other scripts expect the result in
+  `../firmware/extracted`. Also works with the `.dfu` files from the updater.
+- Content: `vm.app` (main program, XAP code, 300562 bytes), `img1/img1.kap` and `img2/img2.kap`
+  (DSP programs, 83832 bytes each), 20 prompts/tones `sbc/*.sbc` (numbers 1-17, 23-25; SBC, 16 kHz, mono).
+- `vm.app` contains "Sennheiser Presence", "Nautilus", "AT+CSRBATT" and "+XAPL", among others.
+- PSKey 0x2638 (CONNLIB42, 13 words): pairing. The values are deliberately not listed here.
+
+### Prompts (listened to on 2026-12-17, paraphrased)
+| No. | Prompt |
+|---|---|
+| 1 | Power on |
+| 2 | Power off |
+| 3 | Connected |
+| 4 | Lost connection |
+| 5 | Call rejected |
+| 6 | Voice dialing |
+| 7 | Speed dialing |
+| 8 | Call ended |
+| 9 | Volume max |
+| 10 | Volume min |
+| 11 | Recharge headset |
+| 12 | Estimated 3 hours playtime |
+| 13 | Between 3 and 5 hours playtime |
+| 14 | Between 5 and 11 hours playtime |
+| 15 | Between 11 and 18 hours playtime |
+| 16 | Between 18 and 22 hours playtime |
+| 17 | Ringtone (same as SP 10/SP 20) |
+| 18-22 | not present |
+| 23 | Pairing |
+| 24 | No device found |
+| 25 | Disconnected |
+
+- Battery levels 1-6 (12/01) correspond to prompts 11-16. Level 6 = "18 to 22 hours"
+  is confirmed (2026-12-17, 4.07 V, no charger), level 5 = "11 to 18 hours" is
+  confirmed (2026-12-17), levels 1-4 are inferred. `momentum info` shows the playtime
+  based on this. To check: note the level when the headphones announce the playtime.
+
+## Relation to other Sennheiser devices (files from Updater 2.1.2701)
+| Device | Version | Stack build |
+|---|---|---|
+| BTD 500 | 1.0.11 | elv_8unified bt3.0 25b, 2011-01-14 |
+| BTD 800 | 1.1.15 | gdn_16unified bt4.0 26f, 2012-05-04 |
+| **M2 AEBT** | 1.0.14 | gdn_16unified bt4.0 26h, 2013-04-26 |
+| MB Pro 1 | 1.1.3 | gdn_16unified bt4.0 26h, 2013-04-26 |
+| SP 10 / SP 20 | 1.2.24 | gdn_16unified bt4.2 28a, 2015-05-26 |
+
+- The stacks of the M2 and the MB Pro 1 are byte-identical except for 4 bytes in the header and the last 128 bytes.
+- `sbc/17.sbc` is identical to `Ringtone.sbc` of the SP 10/SP 20. `vm.app` and the DSP programs
+  differ on every device (except SP 10 = SP 20).
+- The version numbers do not follow the age of the stack. Each series probably has its own count.
+- Despite the common base: do not flash firmware from other devices.
+
+## Firmware on the web (2026-12-17: nothing found)
+- Sennheiser Updater 2.1.2701 downloads from download.senncom.com. The 46 models in
+  `HeadSetupVersionInfo.xml` are office devices. The M2 is not among them.
+- The server answers with 410 and the domain is parked: do not download anything from there.
+- Internet Archive: no firmware from this server. Searching sennheiser.com failed (503/504), still open.
+
+## Commands (group/command, hex)
+| Command | Reply | Meaning |
+|---|---|---|
+| 01/01 | empty, accepted | Ping |
+| 01/02 | UTF-16LE "MOMENTUM M2 AEBT" | Name |
+| 01/03 | 1, 0, 14 | Firmware 1.0.14 (CapTune: GET_SW_VERSION; modalias d010E) |
+| 01/04 | 1, 0, 36 | Protocol version 1.0.36 |
+| 01/05 | 4x u16 (value omitted) | Serial number (according to CapTune); it is the Bluetooth address: LAP high, LAP low, UAP, NAP |
+| 01/06 | 1 | **EnterDfu, never send casually** (see DFU mode) |
+| 01/07 | 60 zero bytes | Release info (empty) |
+| 01/08 | 0 | Number of sub-devices |
+| 01/09 | 0 | Connected sub-devices |
+| 01/0E | no reply | Not a known command; the device was probably already in DFU mode |
+| 07/01 | empty | Voice prompt mode, see write test |
+| 12/01 | 09 0F 05 00 = 3849, 5 | Battery: probably 3849 mV; 5 = level (BlueZ showed 90 %); on the charger 4.21 V = level 6 |
+| 12/02 | 0 / 3 | Charging state: 0 not on a charger, 3 fast charging (names from CapTune) |
+| 17/01 | u16 | Read an ANC register, data: chip, register (see [ANC registers](../disasm/ANC-Registers.md)) |
+| 17/02 | empty | Write an ANC register, data: chip, register, value. Reports success even if the write failed. |
+
+Rejected: 00/00, 01/00, 01/0A-0D, 01/16, 06/38, 06/44, 0A/0F, 12/03, 17/09, 17/0B, 17/10, 07/05, 07/03, 0A/08.
+The rest from 01/0F on is untested.
+
+## Commands from CapTune 1.8.1 (for PXC 550 / MB 660)
+CapTune uses Nautilus only for these "Everest" devices. The app treats the M2 AEBT as a
+simple pair of headphones without settings. Of the write commands, only 07/01 was tested on the M2.
+
+Test on the M2 (`captune_reads.py`): 12/01 and 12/02 return data; 07/05, 07/03 and 0A/08
+are rejected (0x1001). No blinking, and the connection stayed up after closing.
+
+| Read | Write (u16) | Meaning |
+|---|---|---|
+| 07/05 | 07/01 | Voice prompt mode |
+| 07/03 | 07/02 | Prompt language |
+| 12/01 | - | Battery (reply: 2x u16, the second is the level) |
+| 12/02 | - | Charging state |
+| 0A/08 | 0A/07 | Sound preset (0 off, 1 Club, 2 Movie, 3 Speech, 4 Director) |
+| 0A/04 | 0A/03 | Call enhancement |
+| 0A/0C | 0A/0B | Sidetone |
+| 17/04, 17/06 | 17/05 | Noise cancelling status / level |
+
+CapTune reads the upper nibble of the "type" field as status: 0x1001 = status 1 (no success).
+
+## Write test on the M2
+- 07/01 (Tone_SetAudioPromptsMode) with value 1: accepted (type 0x0001, empty reply), device stable.
+- 07/01 with value 2: accepted and **effective**: voice prompts could be heard before, afterwards the device is
+  silent (according to CapTune, tones would be expected). Value 1 probably switches back.
+  Open: whether it survives a restart and whether other notification sounds are missing too.
+- Values according to CapTune: 0 everything off, 1 voice, 2 tones only, 3 everything off temporarily.
+- The M2 rejects reading via 07/05, so the current mode cannot be queried.
+
+## Full command list
+`commands_secomparser.txt`: names and numbers from `secomparser.dll` (Sennheiser Updater 2.1.2701),
+created with `extract_commands.py` from objdump output. The library is meant for office headsets;
+the M2 probably knows only part of it. [COMMANDS.md](../disasm/COMMANDS.md) lists what its firmware contains.
+args: h=u8 value, t=u16, j=u32.
+
+## Sources
+CapTune 1.8.1-722 (apkmirror), decompiled: EverestStack, EverestTransmission, EverestReception
+
+Gadgetbridge (AGPL-3.0), SennheiserMomentum3Protocol.kt / SennheiserMomentum3Support.kt
+https://codeberg.org/Freeyourgadget/Gadgetbridge

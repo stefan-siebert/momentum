@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<compiler_spec>
+  <global>
+    <range space="code"/>
+    <range space="data"/>
+  </global>
+  <stackpointer register="SP" space="data"/>
+  <default_proto>
+    <prototype name="__asmcall" extrapop="0" stackshift="0">
+      <input>
+        <pentry minsize="1" maxsize="2"><register name="AL"/></pentry>
+        <pentry minsize="1" maxsize="2"><register name="X"/></pentry>
+        <pentry minsize="1" maxsize="2"><register name="Y"/></pentry>
+      </input>
+      <output>
+        <pentry minsize="1" maxsize="2"><register name="AL"/></pentry>
+      </output>
+      <unaffected>
+        <register name="SP"/>
+      </unaffected>
+    </prototype>
+  </default_proto>
+</compiler_spec>
+

@@ -1,0 +1,283 @@
+# Modified from https://github.com/Thaelz/ghidra-xap on 2026-12-17 for the momentum project:
+# REL now uses word offsets from the start of the instruction.
+#
+# SLEIGH specification for the Cambridge Consultants XAP2 / XAP2+ core
+# (the application/MCU processor inside CSR BlueCore parts, e.g. CSR8675 -> Sena 50S).
+#
+# Instruction encodings and mnemonics follow the radare2 XAP arch plugin
+# (libr/arch/p/xap, "sorbo '07"), the authoritative public XAP decoder.
+#
+# 16-bit little-endian instruction word:
+#   mode    = bits 0-1        (data: 0 imm, 1 direct, 2 @(a,X), 3 @(a,Y);
+#                              branch: 0 relative, 2 X-relative)
+#   reg     = bits 2-3        (AH=0, AL=1, X=2, Y=3)  / sub-opcode for 0x9,0xA,0xE,0xF
+#   opcode  = bits 4-7
+#   operand = bits 8-15       (8-bit signed literal / offset)
+#
+# Addressing model: BYTE addressed (wordsize=1). XAP is natively word-addressed;
+# here addresses are byte offsets (instructions are 2 bytes / 1 word apart).
+# XAP relative branch offsets are treated as word offsets from the start of the
+# instruction.
+#
+# PREFIX handling: a prefix word (low byte == 0, operand != 0) supplies 8 more
+# significant bits to the FOLLOWING instruction's operand (up to two -> 24-bit).
+# Ghidra SLEIGH cannot read a globalset context value inside a disassembly-time
+# expression (only in pattern predicates), so prefix operands are NOT folded into
+# the following instruction here; each prefix decodes as its own `pfx #imm`
+# instruction. This matches the maintained radare2 XAP arch plugin. See README
+# ("Prefix words") for fold-in options.
+#
+# The `u` (unsigned) modifier (word 0x0009) DOES fold in: it selects the unsigned
+# form of the next mult/div/shift via the uctx context bit (constructor selection,
+# which SLEIGH supports across globalset).
+
+define endian=little;
+
+# ---- address spaces (byte addressed) --------------------------------------
+define space code     type=ram_space      size=4 default;
+define space data     type=ram_space      size=4;
+define space register type=register_space size=4;
+
+# ---- registers ------------------------------------------------------------
+define register offset=0x00 size=2 [ AL AH X Y XH UX UY FLAGS ];
+define register offset=0x00 size=4 [ A ];                 # A = AH:AL (32-bit accumulator)
+define register offset=0x10 size=4 [ PC SP ];
+define register offset=0x20 size=1 [ NF ZF CF VF ];       # sign, zero, carry, overflow
+
+# ---- context register -----------------------------------------------------
+define register offset=0x40 size=4 contextreg;
+define context contextreg
+    uctx = (0,0)          # 'u' unsigned modifier active for this instruction
+;
+
+# ---- instruction token ----------------------------------------------------
+define token instr(16) endian=little
+    operand   = (8,15)
+    soperand  = (8,15) signed
+    opcode    = (4,7)
+    reg       = (2,3)
+    mode      = (0,1)
+    lobyte    = (0,7)
+    word      = (0,15)
+;
+
+attach variables [ reg ] [ AH AL X Y ];
+
+define pcodeop print;
+
+# Undocumented XAP2+ opcode-0 group: opcode==0 with a nonzero operand uses the
+# same reg/mode/operand layout as the ALU ops, but the operation is not publicly
+# documented (no XAP2 ISA manual; the radare2 reference only names the operand==0
+# special forms below). Decoded structurally as `op0 reg, SRC` via this
+# placeholder so the listing stays complete and flow-connected; it asserts NO
+# real effect on registers/memory. See notes/xap_disasm_status.md.
+define pcodeop op0_undoc;
+
+macro setNZ(v) {
+    ZF = (v == 0);
+    NF = (v s< 0);
+}
+
+# ==========================================================================
+# RST : clear the u modifier for the successor instruction
+# ==========================================================================
+RST: is epsilon [ uctx = 0; globalset(inst_next, uctx); ] { }
+
+# ==========================================================================
+# operand sub-tables (8-bit operand)
+# ==========================================================================
+SRC: "#"imm  is mode=0 & operand
+        [ imm = operand + (operand & 0x80) * 0x1fe; ]   { export *[const]:2 imm; }
+SRC: "@"loc                is mode=1 & operand
+        [ loc = operand & 0xffff; ]                              { export *[data]:2 loc; }
+SRC: "@("loc",X)"          is mode=2 & operand
+        [ loc = operand & 0xffff; ]  { local ea:4 = zext(X) + loc; export *[data]:2 ea; }
+SRC: "@("loc",Y)"          is mode=3 & operand
+        [ loc = operand & 0xffff; ]  { local ea:4 = zext(Y) + loc; export *[data]:2 ea; }
+
+DST: "@"loc                is mode=1 & operand
+        [ loc = operand & 0xffff; ]                              { export *[data]:2 loc; }
+DST: "@("loc",X)"          is mode=2 & operand
+        [ loc = operand & 0xffff; ]  { local ea:4 = zext(X) + loc; export *[data]:2 ea; }
+DST: "@("loc",Y)"          is mode=3 & operand
+        [ loc = operand & 0xffff; ]  { local ea:4 = zext(Y) + loc; export *[data]:2 ea; }
+
+REL: reloc  is soperand   [ reloc = inst_start + 2 * soperand; ]   { export *:4 reloc; }
+
+# Y-indexed data operand `@(operand,Y)` — used by the opcode-0 special-register
+# load/store group (comex/xap decoder). The offset is the instruction operand.
+YOFF: "@("loc",Y)" is operand [ loc = operand & 0xffff; ]
+        { local ea:4 = zext(Y) + loc; export *[data]:2 ea; }
+
+# Non-relative branch/call target (mode 1 = direct, 2 = X-indexed, 3 = Y-indexed).
+# Used by bra/bsr/conditional branches when mode != 0. Exports the target address
+# as a value (a computed branch). NOTE: prefix operands are not folded (see the
+# header), so for mode 1 the target is only the unfolded 8-bit operand; a real
+# absolute target needs the preceding prefix word(s).
+BADDR: "@"loc          is mode=1 & operand [ loc = operand & 0xffff; ]
+        { local t:4 = loc; export t; }
+BADDR: "@("loc",X)"    is mode=2 & operand [ loc = operand & 0xffff; ]
+        { local t:4 = zext(X) + loc; export t; }
+BADDR: "@("loc",Y)"    is mode=3 & operand [ loc = operand & 0xffff; ]
+        { local t:4 = zext(Y) + loc; export t; }
+
+# ==========================================================================
+# prefix  (low byte == 0, operand != 0; 0x0000 is NOP and wins by specificity)
+# ==========================================================================
+:pfx operand is lobyte=0 & operand   { }
+
+# ==========================================================================
+# fixed / standalone instructions
+# ==========================================================================
+:nop   is word=0x0000                        { }
+:brk   is word=0x0004 & RST                  { }
+:sleep is word=0x0008 & RST                  { }
+:sif   is word=0x000C & RST                  { }
+:rts   is word=0x00E2                         { PC = *[data]:4 SP; SP = SP + 4; return [PC]; }
+:brxl  is word=0xFE09 & RST                  { }
+:bc    is word=0xFF09 & RST                  { }
+
+:u     is word=0x0009 [ uctx=1; globalset(inst_next, uctx); ] { }
+
+# opcode 0 special-register moves (canonical operand==0 encodings)
+:^"st FLAGS" is word=0x0001 & RST            { }
+:^"st UX"    is word=0x0002 & RST            { UX = X; }
+:^"st UY"    is word=0x0003 & RST            { UY = Y; }
+:^"ld FLAGS" is word=0x0005 & RST            { }
+:^"ld UX"    is word=0x0006 & RST            { X = UX; }
+:^"ld UY"    is word=0x0007 & RST            { Y = UY; }
+:^"st XH"    is word=0x000A & RST            { }
+:rti         is word=0x000D                   { PC = *[data]:4 SP; SP = SP + 4; return [PC]; }
+:^"ld XH"    is word=0x000E & RST            { }
+
+# opcode-0 operand-bearing group, decoded per the comex/xap module (more complete
+# than sorbo/radare2). The operand==0 forms above are fully specified (word=0x000N)
+# and win by specificity; these catch the operand-bearing encodings.
+#
+# enter/leave = stack-frame prologue/epilogue. XAP returns via `leave` (validated
+# on 50S vm.app: ~6k `leave` spread evenly vs only 5 `rts`), so `leave` is modeled
+# as a function return. Frame size (operand) is not applied to SP: the enter/leave
+# pair balances and bsr/leave balance the 4-byte return slot; exact frame units
+# are unverified.
+:enter operand is opcode=0 & reg=2 & mode=3 & operand & RST   { }
+:leave operand is opcode=0 & reg=3 & mode=3 & operand
+        { PC = *[data]:4 SP; SP = SP + 4; return [PC]; }
+
+# special-register store/load to a Y-indexed slot: `st/ld <sreg>, @(operand,Y)`.
+:^"st flags," YOFF is opcode=0 & reg=0 & mode=1 & YOFF & RST   { YOFF = FLAGS; }
+:^"st ux,"    YOFF is opcode=0 & reg=0 & mode=2 & YOFF & RST   { YOFF = UX; }
+:^"st uy,"    YOFF is opcode=0 & reg=0 & mode=3 & YOFF & RST   { YOFF = UY; }
+:^"ld flags," YOFF is opcode=0 & reg=1 & mode=1 & YOFF & RST   { FLAGS = YOFF; }
+:^"ld ux,"    YOFF is opcode=0 & reg=1 & mode=2 & YOFF & RST   { UX = YOFF; }
+:^"ld uy,"    YOFF is opcode=0 & reg=1 & mode=3 & YOFF & RST   { UY = YOFF; }
+:^"st xh,"    YOFF is opcode=0 & reg=2 & mode=2 & YOFF & RST   { YOFF = XH; }
+:^"ld xh,"    YOFF is opcode=0 & reg=3 & mode=2 & YOFF & RST   { XH = YOFF; }
+
+# Remaining opcode-0 operand-bearing encodings that even comex does not define
+# (sub-ops 4/8/9/c with operand != 0, and sub-op d = reg3/mode1 for all operands;
+# operand==0 of 4/8/9/c/d are brk/sleep/u/sif/rti above and win). Decoded as a
+# placeholder with no modeled effect so the listing stays complete.
+:op0u operand is opcode=0 & reg=1 & mode=0 & operand & RST   { op0_undoc(); }
+:op0u operand is opcode=0 & reg=2 & mode=0 & operand & RST   { op0_undoc(); }
+:op0u operand is opcode=0 & reg=2 & mode=1 & operand & RST   { op0_undoc(); }
+:op0u operand is opcode=0 & reg=3 & mode=0 & operand & RST   { op0_undoc(); }
+:op0u operand is opcode=0 & reg=3 & mode=1 & operand & RST   { op0_undoc(); }
+
+# ==========================================================================
+# load / store / ALU
+# ==========================================================================
+:ld reg, SRC   is opcode=1 & reg & SRC & RST
+        { reg = SRC; setNZ(reg); }
+
+# opcode 2, mode 0 = conditional branches bgt/bge/ble/bcz (per comex/xap; the
+# sorbo/radare2 decoder wrongly calls this `print`). Signed-comparison conditions
+# for bgt/bge/ble; bcz's exact flag is a best-effort guess (branch if carry clear).
+:bgt REL is opcode=2 & reg=0 & mode=0 & REL & RST   { if (ZF == 0 && NF == VF) goto REL; }
+:bge REL is opcode=2 & reg=1 & mode=0 & REL & RST   { if (NF == VF) goto REL; }
+:ble REL is opcode=2 & reg=2 & mode=0 & REL & RST   { if (ZF == 1 || NF != VF) goto REL; }
+:bcz REL is opcode=2 & reg=3 & mode=0 & REL & RST   { if (CF == 0) goto REL; }
+
+:st reg, DST   is opcode=2 & reg & DST & RST
+        { DST = reg; }
+
+:add reg, SRC  is opcode=3 & reg & SRC & RST
+        { local b:2 = SRC; CF = carry(reg, b); VF = scarry(reg, b); reg = reg + b; setNZ(reg); }
+
+:addc reg, SRC is opcode=4 & reg & SRC & RST
+        { local b:2 = SRC + zext(CF); CF = carry(reg, b); VF = scarry(reg, b); reg = reg + b; setNZ(reg); }
+
+:sub reg, SRC  is opcode=5 & reg & SRC & RST
+        { local b:2 = SRC; CF = reg < b; VF = sborrow(reg, b); reg = reg - b; setNZ(reg); }
+
+:subc reg, SRC is opcode=6 & reg & SRC & RST
+        { local b:2 = SRC + zext(CF); CF = reg < b; VF = sborrow(reg, b); reg = reg - b; setNZ(reg); }
+
+:nadd reg, SRC is opcode=7 & reg & SRC & RST
+        { local b:2 = SRC; reg = b - reg; setNZ(reg); }
+
+:cmp reg, SRC  is opcode=8 & reg & SRC & RST
+        { local b:2 = SRC; local r:2 = reg - b; CF = reg < b; VF = sborrow(reg, b); setNZ(r); }
+
+:or reg, SRC   is opcode=0xB & reg & SRC & RST
+        { reg = reg | SRC; setNZ(reg); }
+
+:and reg, SRC  is opcode=0xC & reg & SRC & RST
+        { reg = reg & SRC; setNZ(reg); }
+
+:xor reg, SRC  is opcode=0xD & reg & SRC & RST
+        { reg = reg ^ SRC; setNZ(reg); }
+
+# ==========================================================================
+# opcode 9 : mult / div / tst / bsr
+# ==========================================================================
+:smult SRC is opcode=9 & reg=0 & uctx=0 & SRC & RST   { A = sext(AL) * sext(SRC); }
+:umult SRC is opcode=9 & reg=0 & uctx=1 & SRC & RST   { A = zext(AL) * zext(SRC); }
+
+:sdiv SRC  is opcode=9 & reg=1 & uctx=0 & SRC & RST
+        { local d:4 = sext(SRC); local q:4 = A s/ d; local r:4 = A s% d; AL = q:2; AH = r:2; }
+:udiv SRC  is opcode=9 & reg=1 & uctx=1 & SRC & RST
+        { local d:4 = zext(SRC); local q:4 = A / d; local r:4 = A % d; AL = q:2; AH = r:2; }
+
+:tst SRC   is opcode=9 & reg=2 & SRC & RST            { local r:2 = AL & SRC; setNZ(r); }
+
+:bsr REL   is opcode=9 & reg=3 & mode=0 & REL & RST
+        { SP = SP - 4; *[data]:4 SP = inst_next; call REL; }
+:bsr BADDR is opcode=9 & reg=3 & BADDR & RST
+        { SP = SP - 4; *[data]:4 SP = inst_next; call [BADDR]; }
+
+# ==========================================================================
+# opcode a : shifts (count in operand)
+# ==========================================================================
+:asl SRC is opcode=0xA & reg=0 & SRC & RST            { AL = AL << SRC; setNZ(AL); }
+:asr SRC is opcode=0xA & reg=1 & uctx=0 & SRC & RST   { AL = AL s>> SRC; setNZ(AL); }
+:lsr SRC is opcode=0xA & reg=1 & uctx=1 & SRC & RST   { AL = AL >> SRC; setNZ(AL); }
+:rol SRC is opcode=0xA & reg=2 & SRC & RST            { AL = (AL << SRC) | (AL >> (16 - SRC)); setNZ(AL); }
+:ror SRC is opcode=0xA & reg=3 & SRC & RST            { AL = (AL >> SRC) | (AL << (16 - SRC)); setNZ(AL); }
+
+# ==========================================================================
+# opcode e : bra / blt / bpl / bmi   (mode 0 = relative; modes 1/2/3 non-relative)
+# ==========================================================================
+# Conditional non-relative branches: SLEIGH forbids a computed target in a
+# conditional goto, so invert the condition to skip to fall-through, then take an
+# unconditional computed goto to the target.
+:bra REL   is opcode=0xE & reg=0 & mode=0 & REL & RST   { goto REL; }
+:bra BADDR is opcode=0xE & reg=0 & BADDR & RST          { goto [BADDR]; }
+:blt REL   is opcode=0xE & reg=1 & mode=0 & REL & RST   { if (NF != VF) goto REL; }
+:blt BADDR is opcode=0xE & reg=1 & BADDR & RST          { if (NF == VF) goto inst_next; goto [BADDR]; }
+:bpl REL   is opcode=0xE & reg=2 & mode=0 & REL & RST   { if (NF == 0) goto REL; }
+:bpl BADDR is opcode=0xE & reg=2 & BADDR & RST          { if (NF != 0) goto inst_next; goto [BADDR]; }
+:bmi REL   is opcode=0xE & reg=3 & mode=0 & REL & RST   { if (NF == 1) goto REL; }
+:bmi BADDR is opcode=0xE & reg=3 & BADDR & RST          { if (NF != 1) goto inst_next; goto [BADDR]; }
+
+# ==========================================================================
+# opcode f : bne / beq / bcc / bcs   (mode 0 = relative; modes 1/2/3 non-relative)
+# ==========================================================================
+:bne REL   is opcode=0xF & reg=0 & mode=0 & REL & RST   { if (ZF == 0) goto REL; }
+:bne BADDR is opcode=0xF & reg=0 & BADDR & RST          { if (ZF != 0) goto inst_next; goto [BADDR]; }
+:beq REL   is opcode=0xF & reg=1 & mode=0 & REL & RST   { if (ZF == 1) goto REL; }
+:beq BADDR is opcode=0xF & reg=1 & BADDR & RST          { if (ZF != 1) goto inst_next; goto [BADDR]; }
+:bcc REL   is opcode=0xF & reg=2 & mode=0 & REL & RST   { if (CF == 0) goto REL; }
+:bcc BADDR is opcode=0xF & reg=2 & BADDR & RST          { if (CF != 0) goto inst_next; goto [BADDR]; }
+:bcs REL   is opcode=0xF & reg=3 & mode=0 & REL & RST   { if (CF == 1) goto REL; }
+:bcs BADDR is opcode=0xF & reg=3 & BADDR & RST          { if (CF != 1) goto inst_next; goto [BADDR]; }
+

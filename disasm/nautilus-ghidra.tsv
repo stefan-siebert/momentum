@@ -1,0 +1,181 @@
+ID	DLL	Call	Ghidra target	Function name	Return
+01/01	Service_Ping	code:0003bfb6	code:0003d180	HandleNautilus0101ServicePing	Constant 0x0
+01/02	Service_GetProductId	code:0003bfc2	code:0003d184	HandleNautilus0102ServiceGetProductId	Code
+01/03	Service_GetSwVersion	code:0003bfd4	code:0003d22c	HandleNautilus0103ServiceGetSwVersion	Code
+01/04	Service_GetProtocolVersion	code:0003bfe6	code:0003d254	HandleNautilus0104ServiceGetProtocolVersion	Code
+01/05	Service_GetSerial	code:0003bff8	code:0003d268	HandleNautilus0105ServiceGetSerial	Code
+01/06	Service_EnterDfu	code:0003c00a	code:0003d2ae	HandleNautilus0106ServiceEnterDfu	Code
+01/07	Service_GetReleaseInfo	code:0003c01c	code:0003d1f2	HandleNautilus0107ServiceGetReleaseInfo	Code
+01/08	Service_GetNumberOfSubDevices	code:0003c02e	code:0003d2c6	HandleNautilus0108ServiceGetNumberOfSubDevices	Code
+01/09	Service_GetSubDevicesConnected	code:0003c040	code:0003d2d0	HandleNautilus0109ServiceGetSubDevicesConnected	Code
+02/01	Prod_GetTestMode	code:0003c2e4	code:0003cd58	HandleNautilus0201ProdGetTestMode	Code
+02/02	Prod_SetTestMode	code:0003c2f6	code:0003cd68	HandleNautilus0202ProdSetTestMode	Code
+02/03	Prod_WarmReboot	code:0003c302	code:0003cd76	HandleNautilus0203ProdWarmReboot	Code
+02/04	Prod_ControlLed	code:0003c30e	code:0003cd80	HandleNautilus0204ProdControlLed	Code
+02/05	Prod_EnablePairing	code:0003c31a	code:0003cdc4	HandleNautilus0205ProdEnablePairing	Code
+02/06	Prod_Connect	code:0003c326	code:0003ce14	HandleNautilus0206ProdConnect	Code
+02/07	Prod_Disconnect	code:0003c332	code:0003ce1e	HandleNautilus0207ProdDisconnect	Code
+02/08	Prod_IsPaired	code:0003c33e	code:0003ce28	HandleNautilus0208ProdIsPaired	Code
+02/09	Prod_IsInPairingMode	code:0003c350	code:0003ce62	HandleNautilus0209ProdIsInPairingMode	Code
+02/10	Prod_IsConnected	code:0003c362	code:0003ce74	HandleNautilus0210ProdIsConnected	Code
+02/11	Prod_IsDisconnected	code:0003c374	code:0003ce86	HandleNautilus0211ProdIsDisconnected	Code
+02/12	Prod_IsAudioOpen	code:0003c386	code:0003ce98	HandleNautilus0212ProdIsAudioOpen	Code
+02/13	Prod_IsAudioClosed	code:0003c398	code:0003ceaa	HandleNautilus0213ProdIsAudioClosed	Constant 0x5
+02/14	Prod_GetConnectedDeviceBdAddr	code:0003c3aa	code:0003ceae	HandleNautilus0214ProdGetConnectedDeviceBdAddr	Code
+02/15	Prod_GetNbrLinkKeys	code:0003c3bc	code:0003cef2	HandleNautilus0215ProdGetNbrLinkKeys	Code
+02/16	Prod_GetLinkKey	code:0003c3ce	code:0003cf8a	HandleNautilus0216ProdGetLinkKey	Code
+02/17	Prod_ClearLinkKeys	code:0003c3de	code:0003cff2	HandleNautilus0217ProdClearLinkKeys	Code
+02/18	Prod_GetBdAddr	code:0003c3e8	code:0003d000	HandleNautilus0218ProdGetBdAddr	Code
+02/19	Prod_ReadCalibrationData	code:0003c3f8	code:0003d046	HandleNautilus0219ProdReadCalibrationData	Code
+02/20	Prod_StoreCalibrationData	code:0003c408	code:0003d060	HandleNautilus0220ProdStoreCalibrationData	Code
+02/21	Prod_GetTestManagerState	code:0003c412	code:0003d07a	HandleNautilus0221ProdGetTestManagerState	Constant 0x5
+02/22	Prod_StartMicTest	code:0003c422	code:0003d07e	HandleNautilus0222ProdStartMicTest	Constant 0x5
+02/23	Prod_GetMicTestResult	code:0003c42c	code:0003d082	HandleNautilus0223ProdGetMicTestResult	Constant 0x5
+02/24	Prod_IsMeasurementComplete	code:0003c43c	code:0003d086	HandleNautilus0224ProdIsMeasurementComplete	Constant 0x5
+02/25	Prod_KalimbaWarmReset	code:0003c44c	code:0003d08a	HandleNautilus0225ProdKalimbaWarmReset	Code
+02/26	Prod_KalimbaLoadImage	code:0003c45c	code:0003d09c	HandleNautilus0226ProdKalimbaLoadImage	Code
+02/27	Prod_VolControl	code:0003c46c	code:0003d0b2	HandleNautilus0227ProdVolControl	Code
+02/28	Prod_SetLinkKey	code:0003c476	code:0003d0c2	HandleNautilus0228ProdSetLinkKey	Constant 0x5
+02/29	Prod_ConfigureDspFeatureList	code:0003c480	code:0003d0d8	HandleNautilus0229ProdConfigureDspFeatureList	Code
+02/30	Prod_OpenAudio	code:0003c48a	code:0003d0e6	HandleNautilus0230ProdOpenAudio	Code
+02/31	Prod_CloseAudio	code:0003c494	code:0003d120	HandleNautilus0231ProdCloseAudio	Code
+02/32	Prod_ConfigureSideTone	code:0003c49e	code:0003d0c6	HandleNautilus0232ProdConfigureSideTone	Code
+02/33/01	Prod_Dhsg_Read	code:0003c4bc	code:0003d154	HandleNautilus023301ProdDhsgRead	Code
+02/33/02	Prod_Dhsg_Write	code:0003c4cc	code:0003d160	HandleNautilus023302ProdDhsgWrite	Code
+03/00/01	Dev_Dsp_GetDm	code:0003c23c	code:0002dcf0	HandleNautilus030001DevDspGetDm	Code
+03/00/02	Dev_Dsp_SetDm	code:0003c24e	code:0002dd3e	HandleNautilus030002DevDspSetDm	Code
+03/01/00/00	Dev_Vm_Sem_GetMaxNumDelayedEvents	code:0003c2bc	code:0002dc56	HandleNautilus03010000DevVmSemGetMaxNumDelayedEvents	Constant 0x5
+03/01/01	Dev_Vm_GetDm	code:0003c270	code:0002dc6e	HandleNautilus030101DevVmGetDm	Code
+03/01/02	Dev_Vm_GetDmBlock	code:0003c282	code:0002dc88	HandleNautilus030102DevVmGetDmBlock	Code
+03/01/03	Dev_Vm_SetDm	code:0003c294	code:0002dca0	HandleNautilus030103DevVmSetDm	Code
+03/01/04	Dev_Vm_SetDmBlock	code:0003c2a0	code:0002dcbe	HandleNautilus030104DevVmSetDmBlock	Code
+03/02	Dev_GetPanicList	code:0003c0f4	code:0002dc0e	HandleNautilus0302DevGetPanicList	Code
+03/03	Dev_ClearPanicList	code:0003c106	code:0002dc32	HandleNautilus0303DevClearPanicList	Code
+03/04	Dev_GetTemperature	code:0003c112	code:0002dd46	HandleNautilus0304DevGetTemperature	Code
+03/05	Dev_GetLinkQuality	code:0003c124	code:0002ddbe	HandleNautilus0305DevGetLinkQuality	Code
+03/06	Dev_GetRssi	code:0003c136	code:0002de40	HandleNautilus0306DevGetRssi	Code
+03/07	Dev_UpdateGain	code:0003c148	code:0002dec2	HandleNautilus0307DevUpdateGain	Code
+03/08	Dev_ReadCurrentGain	code:0003c154	code:0002ded0	HandleNautilus0308DevReadCurrentGain	Code
+03/09	Dev_ReadSampleRate	code:0003c166	code:0002df38	HandleNautilus0309DevReadSampleRate	Code
+03/10	Dev_EnableAudioLoopBack	code:0003c178	code:0002df4a	HandleNautilus0310DevEnableAudioLoopBack	Code
+03/11	Dev_GetBatteryVoltageLevel	code:0003c184	code:0002df62	HandleNautilus0311DevGetBatteryVoltageLevel	Code
+03/12	Dev_GetChargingStatus	code:0003c196	code:0002df7e	HandleNautilus0312DevGetChargingStatus	Code
+03/13	Dev_ConfigureIIRCodecFilter	code:0003c1a8	code:0002deea	HandleNautilus0313DevConfigureIIRCodecFilter	Code
+03/14	Dev_SetIIRCodecFilter	code:0003c1b4	code:0002df16	HandleNautilus0314DevSetIIRCodecFilter	Code
+03/15	Dev_GetIIRCodecFilterConfig	code:0003c1c6	code:0002defe	HandleNautilus0315DevGetIIRCodecFilterConfig	Code
+03/16	Dev_GetCurrentSetIIRCodecFilter	code:0003c1d8	code:0002df26	HandleNautilus0316DevGetCurrentSetIIRCodecFilter	Code
+03/17	Dev_ConfigureDspDebugFeatureList	code:0003c1ea	code:0002df8a	HandleNautilus0317DevConfigureDspDebugFeatureList	Code
+03/18	Dev_GetPSKey	code:0003c1f6	code:0002df96	HandleNautilus0318DevGetPSKey	Code
+03/19	Dev_SetPSKey	code:0003c208	code:0002dfc6	HandleNautilus0319DevSetPSKey	Code
+03/1A	Dev_GetRXPacketStatistic	code:0003c214	code:0002dfde	HandleNautilus031ADevGetRXPacketStatistic	Code
+04/01	Application_AvailableCodecs	code:0003c072	code:0003c5b4	HandleNautilus0401ApplicationAvailableCodecs	Code
+04/04	Application_GetAudioDetect	code:0003c084	code:0003c5e6	HandleNautilus0404ApplicationGetAudioDetect	Code
+04/05	Application_SetAudioDetect	code:0003c096	code:0003c604	HandleNautilus0405ApplicationSetAudioDetect	Code
+04/06	Application_ControlPtsMode	code:0003c0a2	code:0003c5e2	HandleNautilus0406ApplicationControlPtsMode	Constant 0x5
+04/07	Application_ControlAudioTransfer	code:0003c0ae	code:0003c620	HandleNautilus0407ApplicationControlAudioTransfer	Constant 0x5
+04/08	Application_TransferAudio	code:0003c0ba	code:0003c624	HandleNautilus0408ApplicationTransferAudio	Constant 0x5
+04/09	Application_ControlA2dpPtsMode	code:0003c0c6	code:0003c628	HandleNautilus0409ApplicationControlA2dpPtsMode	Constant 0x5
+04/10	Application_CodecSelection	code:0003c0d2	code:0003c5d2	HandleNautilus0410ApplicationCodecSelection	Code
+05/01	Call_MemDial	code:0003be1e	code:0003c6a6	HandleNautilus0501CallMemDial	Constant 0x5
+05/02	Call_DefaultCallerId	code:0003bf50	code:0003c67e	HandleNautilus0502CallDefaultCallerId	Constant 0x5
+05/03	Call_Redial	code:0003be2a	code:0003c6aa	HandleNautilus0503CallRedial	Constant 0x5
+05/04	Call_SetSignalStrength	code:0003be36	code:0003c6ae	HandleNautilus0504CallSetSignalStrength	Constant 0x5
+05/05	Call_Roaming	code:0003be42	code:0003c6b2	HandleNautilus0505CallRoaming	Constant 0x5
+05/06	Call_SetBattLevel	code:0003be4e	code:0003c6b6	HandleNautilus0506CallSetBattLevel	Constant 0x5
+05/07	Call_SetPacketType	code:0003be5a	code:0003c6ba	HandleNautilus0507CallSetPacketType	Constant 0x5
+05/08	Call_SetWideBandSpeechNegotiation	code:0003be66	code:0003c6be	HandleNautilus0508CallSetWideBandSpeechNegotiation	Constant 0x5
+05/09	Call_SendAtCommand	code:0003be72	code:0003c6d0	HandleNautilus0509CallSendAtCommand	Code
+05/0A	Call_SetAtCmdSniff	code:0003be84	code:0003c6ea	HandleNautilus050ACallSetAtCmdSniff	Constant 0x5
+05/0B	Call_TransferAudio	code:0003be90	code:0003c6c2	HandleNautilus050BCallTransferAudio	Code
+05/0C	Call_SetPhoneNumber	code:0003be9c	code:0003c6ee	HandleNautilus050CCallSetPhoneNumber	Constant 0x5
+05/0D	Call_OpenAudioInAg	code:0003beae	code:0003c6c8	HandleNautilus050DCallOpenAudioInAg	Constant 0x5
+05/0E	Call_AvailableCodecs	code:0003beba	code:0003c69a	HandleNautilus050ECallAvailableCodecs	Code
+05/0F	Call_CodecSelection	code:0003becc	code:0003c6a0	HandleNautilus050FCallCodecSelection	Code
+05/10	Call_OpenAudio	code:0003bed8	code:0003c68a	HandleNautilus0510CallOpenAudio	Code
+05/11	Call_CloseAudio	code:0003bee4	code:0003c692	HandleNautilus0511CallCloseAudio	Code
+05/12	Call_GetAudioState	code:0003bef0	code:0003c682	HandleNautilus0512CallGetAudioState	Code
+05/13	Call_SetCallIndicatorMode	code:0003bf02	code:0003c6cc	HandleNautilus0513CallSetCallIndicatorMode	Constant 0x5
+05/14	Call_AutoAnswer	code:0003bf0e	code:0003c6f2	HandleNautilus0514CallAutoAnswer	Code
+05/15	Call_AutomaticAudioTransfer	code:0003bf1a	code:0003c702	HandleNautilus0515CallAutomaticAudioTransfer	Constant 0x5
+05/16	Call_SetServiceAvailability	code:0003bf26	code:0003c706	HandleNautilus0516CallSetServiceAvailability	Constant 0x5
+05/17	Call_SetStereoConferenceMode	code:0003bf32	code:0003c70e	HandleNautilus0517CallSetStereoConferenceMode	Constant 0x5
+05/18	Call_GetStereoConferenceMode	code:0003bf3e	code:0003c70a	HandleNautilus0518CallGetStereoConferenceMode	Constant 0x5
+06/01	Device_AddAuthDevice	code:0003bcb0	code:0003c81a	HandleNautilus0601DeviceAddAuthDevice	Code
+06/02	Device_GetAuthDevice	code:0003bcc2	code:0003c890	HandleNautilus0602DeviceGetAuthDevice	Code
+06/03	Device_AddAuthDeviceAttributes	code:0003bcd4	code:0003ca32	HandleNautilus0603DeviceAddAuthDeviceAttributes	Code
+06/04	Device_GetAuthDeviceAttributes	code:0003bce6	code:0003cb08	HandleNautilus0604DeviceGetAuthDeviceAttributes	Code
+06/05	Device_ActiveConnect	code:0003bcf8	code:0003cbce	HandleNautilus0605DeviceActiveConnect	Code
+06/06	Device_OverrideLinkPolicy	code:0003bd04	code:0003cbde	HandleNautilus0606DeviceOverrideLinkPolicy	Constant 0x5
+06/07	Device_ResetLinkPolicy	code:0003bd16	code:0003cbe2	HandleNautilus0607DeviceResetLinkPolicy	Constant 0x5
+06/08	Device_SetDiscoverableMode	code:0003bd28	code:0003c772	HandleNautilus0608DeviceSetDiscoverableMode	Code
+06/09	Device_EnablePairing	code:0003bd34	code:0003c712	HandleNautilus0609DeviceEnablePairing	Code
+06/0A	Device_Connect	code:0003bd40	code:0003c71a	HandleNautilus060ADeviceConnect	Code
+06/0B	Device_Disconnect	code:0003bd4c	code:0003c722	HandleNautilus060BDeviceDisconnect	Code
+06/0C	Device_IsPaired	code:0003bd58	code:0003c72a	HandleNautilus060CDeviceIsPaired	Code
+06/0D	Device_IsInPairingMode	code:0003bd6a	code:0003c732	HandleNautilus060DDeviceIsInPairingMode	Code
+06/0E	Device_IsConnected	code:0003bd7c	code:0003c73a	HandleNautilus060EDeviceIsConnected	Code
+06/0F	Device_IsDisconnected	code:0003bd8e	code:0003c742	HandleNautilus060FDeviceIsDisconnected	Code
+06/10	Device_GetConnectedDeviceBdAddr	code:0003bda0	code:0003c74a	HandleNautilus0610DeviceGetConnectedDeviceBdAddr	Code
+06/11	Device_GetNbrLinkKeys	code:0003bdb2	code:0003c752	HandleNautilus0611DeviceGetNbrLinkKeys	Code
+06/12	Device_GetLinkKey	code:0003bdc4	code:0003c75a	HandleNautilus0612DeviceGetLinkKey	Code
+06/13	Device_ClearLinkKeys	code:0003bdd6	code:0003c762	HandleNautilus0613DeviceClearLinkKeys	Code
+06/14	Device_GetBdAddr	code:0003bde2	code:0003c76a	HandleNautilus0614DeviceGetBdAddr	Code
+06/15	Device_GetAuthDeviceIdentifier	code:0003bdf4	code:0003c956	HandleNautilus0615DeviceGetAuthDeviceIdentifier	Code
+07/01	Tone_SetAudioPromptsMode	code:0003bc8e	code:0003d382	HandleNautilus0701ToneSetAudioPromptsMode	Code
+08/01	Input_GetPioState	code:0003bc3c	code:0003cc92	HandleNautilus0801InputGetPioState	Code
+08/02	Input_SimulateEvent	code:0003bc4e	code:0003cd34	HandleNautilus0802InputSimulateEvent	Code
+08/03	Input_GetPseudoState	code:0003bc5a	code:0003cd30	HandleNautilus0803InputGetPseudoState	Constant 0x5
+08/04	Input_GetADC	code:0003bc6c	code:0003cca6	HandleNautilus0804InputGetADC	Code
+09/01	USB_GetProductString	code:0003bbb2	code:0003d392	HandleNautilus0901USBGetProductString	Code
+09/EF/01	USB_HID_Configure	code:0003bbe6	code:0003d3ba	HandleNautilus09EF01USBHIDConfigure	Code
+09/EF/02	USB_HID_GetType	code:0003bbf8	code:0003d3da	HandleNautilus09EF02USBHIDGetType	Code
+09/EF/03	USB_HID_SetType	code:0003bc0a	code:0003d3ec	HandleNautilus09EF03USBHIDSetType	Code
+0A/01	Sound_GetAudioDetect	code:0003bb40	code:0003d2da	HandleNautilus0A01SoundGetAudioDetect	Code
+0A/02	Sound_SetAudioDetect	code:0003bb52	code:0003d2e2	HandleNautilus0A02SoundSetAudioDetect	Code
+0A/03	Sound_SetExternalisation	code:0003bb5e	code:0003d2ee	HandleNautilus0A03SoundSetExternalisation	Constant 0x5
+0A/04	Sound_GetExternalisation	code:0003bb6a	code:0003d2ea	HandleNautilus0A04SoundGetExternalisation	Constant 0x5
+0A/05	Sound_SetSecureConference	code:0003bb7c	code:0003d2f6	HandleNautilus0A05SoundSetSecureConference	Constant 0x5
+0A/06	Sound_GetSecureConference	code:0003bb88	code:0003d2f2	HandleNautilus0A06SoundGetSecureConference	Constant 0x5
+0B/01	Exception_GetPanicList	code:0003bb0c	code:0003cc30	HandleNautilus0B01ExceptionGetPanicList	Code
+0B/02	Exception_ClearPanicList	code:0003bb1e	code:0003cc38	HandleNautilus0B02ExceptionClearPanicList	Code
+0C/01	Dsp_GetDm	code:0003ba9c	code:0003cc02	HandleNautilus0C01DspGetDm	Code
+0C/02	Dsp_SetDm	code:0003baae	code:0003cc0e	HandleNautilus0C02DspSetDm	Code
+0C/03	Dsp_ConfigureDspDebugFeatureList	code:0003baba	code:0003cbfa	HandleNautilus0C03DspConfigureDspDebugFeatureList	Code
+0C/04	Dsp_ConfigureDspFeatureList	code:0003bac6	code:0003cc28	HandleNautilus0C04DspConfigureDspFeatureList	Code
+0C/05	Dsp_KalimbaReset	code:0003bad2	code:0003cc18	HandleNautilus0C05DspKalimbaReset	Code
+0C/06	Dsp_KalimbaLoadImage	code:0003bae4	code:0003cc20	HandleNautilus0C06DspKalimbaLoadImage	Code
+0D/01	Vm_GetDm	code:0003ba4a	code:0003d404	HandleNautilus0D01VmGetDm	Code
+0D/02	Vm_GetDmBlock	code:0003ba5c	code:0003d40e	HandleNautilus0D02VmGetDmBlock	Code
+0D/03	Vm_SetDm	code:0003ba6e	code:0003d418	HandleNautilus0D03VmSetDm	Code
+0D/04	Vm_SetDmBlock	code:0003ba7a	code:0003d422	HandleNautilus0D04VmSetDmBlock	Code
+0E/01	HW_GetTemperature	code:0003ba12	code:0003cc50	HandleNautilus0E01HWGetTemperature	Code
+0F/01	RF_GetLinkQuality	code:0003b9cc	code:0003d170	HandleNautilus0F01RFGetLinkQuality	Code
+0F/02	RF_GetRssi	code:0003b9de	code:0003d178	HandleNautilus0F02RFGetRssi	Code
+0F/03	RF_GetRXPacketStatistic	code:0003b9f0	code:0003d168	HandleNautilus0F03RFGetRXPacketStatistic	Code
+10/01	SpeakerMic_UpdateGain	code:0003b8d8	code:0003d30a	HandleNautilus1001SpeakerMicUpdateGain	Code
+10/02	SpeakerMic_ReadCurrentGain	code:0003b8e4	code:0003d336	HandleNautilus1002SpeakerMicReadCurrentGain	Code
+10/03	SpeakerMic_ReadSampleRate	code:0003b8f6	code:0003d33e	HandleNautilus1003SpeakerMicReadSampleRate	Code
+10/04	SpeakerMic_EnableAudioLoopBack	code:0003b908	code:0003d346	HandleNautilus1004SpeakerMicEnableAudioLoopBack	Code
+10/05	SpeakerMic_ReadCalibrationData	code:0003b914	code:0003d2fa	HandleNautilus1005SpeakerMicReadCalibrationData	Code
+10/06	SpeakerMic_StoreCalibrationData	code:0003b926	code:0003d302	HandleNautilus1006SpeakerMicStoreCalibrationData	Code
+10/07	SpeakerMic_VolControl	code:0003b932	code:0003d36e	HandleNautilus1007SpeakerMicVolControl	Code
+10/08	SpeakerMic_ConfigureIIRCodecFilter	code:0003b93e	code:0003d34e	HandleNautilus1008SpeakerMicConfigureIIRCodecFilter	Code
+10/09	SpeakerMic_SetIIRCodecFilter	code:0003b94a	code:0003d35e	HandleNautilus1009SpeakerMicSetIIRCodecFilter	Code
+10/0A	SpeakerMic_GetIIRCodecFilterConfig	code:0003b95c	code:0003d356	HandleNautilus100ASpeakerMicGetIIRCodecFilterConfig	Code
+10/0B	SpeakerMic_GetCurrentSetIIRCodecFilter	code:0003b96e	code:0003d366	HandleNautilus100BSpeakerMicGetCurrentSetIIRCodecFilter	Code
+10/0C	SpeakerMic_ConfigureSideTone	code:0003b980	code:0003d376	HandleNautilus100CSpeakerMicConfigureSideTone	Code
+10/0D	SpeakerMic_SetCurrentGain	code:0003b98c	code:0003d312	HandleNautilus100DSpeakerMicSetCurrentGain	Code
+10/0E	SpeakerMic_SetLimiter	code:0003b998	code:0003d37e	HandleNautilus100ESpeakerMicSetLimiter	Constant 0x5
+11/01	Flash_GetPSKey	code:0003b8a4	code:0003cc40	HandleNautilus1101FlashGetPSKey	Code
+11/02	Flash_SetPSKey	code:0003b8b6	code:0003cc48	HandleNautilus1102FlashSetPSKey	Code
+12/01	Battery_GetBatteryVoltageLevel	code:0003b86a	code:0003c62c	HandleNautilus1201BatteryGetBatteryVoltageLevel	Code
+12/02	Battery_GetChargingStatus	code:0003b87c	code:0003c634	HandleNautilus1202BatteryGetChargingStatus	Code
+13/01	Boot_GetBootMode	code:0003b82a	code:0003c666	HandleNautilus1301BootGetBootMode	Code
+13/02	Boot_SetBootMode	code:0003b83c	code:0003c66e	HandleNautilus1302BootSetBootMode	Code
+13/03	Boot_WarmReboot	code:0003b848	code:0003c676	HandleNautilus1303BootWarmReboot	Code
+14/01	Output_ControlLed	code:0003b7fc	code:0003cd52	HandleNautilus1401OutputControlLed	Code
+15/01	Dhsg_Read	code:0003b7ce	code:0003cbe6	HandleNautilus1501DhsgRead	Code
+15/02	Dhsg_Write	code:0003b7e0	code:0003cbf0	HandleNautilus1502DhsgWrite	Code
+16/01	BLE_SetMode	code:0003b7ac	code:0003c63c	HandleNautilus1601BLESetMode	Code
+17/01	ANC_GetData	code:0003b77e	code:0003c58a	HandleNautilus1701ANCGetData	Code
+17/02	ANC_SetData	code:0003b790	code:0003c5a0	HandleNautilus1702ANCSetData	Code

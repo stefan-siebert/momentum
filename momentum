@@ -1,0 +1,528 @@
+#!/usr/bin/env python3
+"""momentum - read and configure the Sennheiser MOMENTUM M2 AEBT on Linux.
+
+  momentum info                 name, firmware, Bluetooth address, battery, charging state
+  momentum prompts on|off       turn voice prompts on or off
+  momentum anc on|bass|off      set ANC; bass: full bass, probably with some ANC left
+  momentum anc status           show the ANC state of both chips (experimental)
+  momentum anc test             disconnect the ANC sources for 10 s, watch and restore
+  momentum anc test-mute        mute both ANC microphones for 10 s and restore
+  momentum anc test-mute-r      only microphone channel R of each chip (EVAL 0x01, probably outer)
+  momentum anc test-mute-l      only microphone channel L of each chip (EVAL 0x02, probably inner)
+
+Uses the USB cable if it is plugged in, otherwise Bluetooth (force with --usb / --bt).
+Protocol: see nautilus/NOTES.md
+"""
+import argparse
+import glob
+import os
+import signal
+import select
+import socket
+import subprocess
+import sys
+import time
+
+NAME = "MOMENTUM M2 AEBT"
+# 004B: switched on (USB sound card), 004C: switched off, cable plugged in
+USB_IDS = ("00001395:0000004B", "00001395:0000004C")
+SERVICE_UUID = bytes.fromhex("1ddce62aecb1445581530743c87aec9f")
+REPORT_LEN = 107
+TIMEOUT = 3.0
+
+PRODUCT, FIRMWARE, PROTOCOL, ADDRESS = (1, 2), (1, 3), (1, 4), (1, 5)
+BATTERY, CHARGING, SET_PROMPTS = (0x12, 1), (0x12, 2), (7, 1)
+ANC_GET, ANC_SET = (0x17, 1), (0x17, 2)
+ANC_CHIPS = (0x8E, 0x8C)  # 8-bit addresses from the table at BC71
+ANC_MODE, PWR_READ, ANC_EVAL = 0x14, 0x21, 0x3D
+MUX = 0xC0
+# EVAL values. R and L are channels of each chip, not the right and left ear.
+MIC_MUTE = {"test-mute": 0x03, "test-mute-r": 0x01, "test-mute-l": 0x02}
+ANC_STATES = {"on": 0x00, "bass": 0x02, "off": 0x03}
+SOURCES = ("microphone", "OP1", "OP2", "disconnected")
+# Only these commands are ever sent. 01/06 (EnterDfu) and anything that clears
+# pairings or writes flash/memory does not belong here.
+ALLOWED = {ANC_GET, ANC_SET, PRODUCT, FIRMWARE, PROTOCOL, ADDRESS, BATTERY, CHARGING, SET_PROMPTS}
+
+PROMPTS = {"on": 1, "off": 2}
+CHARGE_STATES = ["not connected to a charger", "trickle charging", "charging", "fast charging",
+                 "charging disabled", "fully charged", "charging (internal boost)",
+                 "charging (external boost)", "unknown"]
+# Levels 1-6 = battery prompts 11.sbc-16.sbc; 5 and 6 confirmed, 1-4 inferred (see NOTES.md)
+PLAYTIME = {1: "please recharge", 2: "about 3 h", 3: "3-5 h", 4: "5-11 h", 5: "11-18 h", 6: "18-22 h"}
+
+
+class Error(Exception):
+    pass
+
+
+class Rejected(Error):
+    pass
+
+
+def u16(v):
+    return v.to_bytes(2, "little")
+
+
+def words(b):
+    return [int.from_bytes(b[i:i + 2], "little") for i in range(0, len(b) - 1, 2)]
+
+
+def crc8(data):
+    crc = 0xFF
+    for b in data:
+        crc ^= b
+        for _ in range(8):
+            crc = ((crc << 1) ^ 0x07) & 0xFF if crc & 0x80 else (crc << 1) & 0xFF
+    return crc
+
+
+def build(cmd, data, sender):
+    if cmd not in ALLOWED:
+        raise Error("command %02x/%02x is not allowed" % cmd)
+    if cmd in (ANC_GET, ANC_SET):
+        fields = words(data)
+        if (len(data) != (4 if cmd == ANC_GET else 6) or fields[0] not in ANC_CHIPS
+                or fields[1] not in (PWR_READ, ANC_MODE, ANC_EVAL)
+                or cmd == ANC_SET and not (
+                    fields[1] == ANC_MODE and fields[2] <= 255
+                    or fields[1] == ANC_EVAL and fields[2] in (0, *MIC_MUTE.values()))):
+            raise Error("invalid ANC access")
+    p = u16(cmd[0]) + u16(cmd[1]) + data
+    return b"\xeb\xfe" + u16(1) + u16(sender) + u16(0) + u16(len(p)) + u16(crc8(p)) + p
+
+
+def parse(raw):
+    """Frame -> (status, command, data), or None if it is invalid."""
+    if len(raw) < 16 or raw[:2] != b"\xeb\xfe":
+        return None
+    _, _, typ, _, length, crc = words(raw[:12])
+    p = raw[12:12 + length]
+    if length < 4 or len(p) != length or crc8(p) != crc:
+        return None
+    return typ >> 12, (p[0] | p[1] << 8, p[2] | p[3] << 8), p[4:]
+
+
+def escape(raw):
+    return raw.replace(b"\x3f", b"\x3f\x3f").replace(b"\x2a", b"\x3f\x2f") + b"\x2a"
+
+
+def unescape(chunk):
+    out, it = bytearray(), iter(chunk)
+    for b in it:
+        if b == 0x3F:
+            b = next(it, 0x3F)
+            b = 0x2A if b == 0x2F else b
+        out.append(b)
+    return bytes(out)
+
+
+class Usb:
+    label, sender = "USB", 4
+
+    @staticmethod
+    def find():
+        for path in glob.glob("/sys/class/hidraw/*/device/uevent"):
+            with open(path) as f:
+                text = f.read()
+            if any(i in text for i in USB_IDS):
+                return "/dev/" + path.split("/")[4]
+        return None
+
+    def __init__(self, dev):
+        try:
+            self.fd = os.open(dev, os.O_RDWR)
+        except PermissionError:
+            raise Error(f"no access to {dev}. Is the udev rule missing?") from None
+        while select.select([self.fd], [], [], 0.05)[0]:
+            os.read(self.fd, REPORT_LEN)
+
+    def send(self, raw):
+        os.write(self.fd, (b"\x01" + raw).ljust(REPORT_LEN, b"\0"))
+
+    def receive(self, timeout):
+        if not select.select([self.fd], [], [], timeout)[0]:
+            return []
+        report = os.read(self.fd, REPORT_LEN)
+        return [report[1:]] if report[:1] == b"\x01" else []  # report 2 carries the buttons
+
+    def close(self):
+        os.close(self.fd)
+
+
+class Bluetooth:
+    label, sender = "Bluetooth", 1
+
+    @staticmethod
+    def find():
+        try:
+            out = subprocess.run(["bluetoothctl", "devices", "Connected"],
+                                 capture_output=True, text=True, timeout=10).stdout
+        except (OSError, subprocess.TimeoutExpired):
+            return None
+        for line in out.splitlines():
+            parts = line.split(" ", 2)
+            if len(parts) == 3 and parts[2] == NAME:
+                return parts[1]
+        return None
+
+    @staticmethod
+    def channel(addr):
+        """RFCOMM channel of the Nautilus service via SDP; it is not fixed."""
+        with socket.socket(socket.AF_BLUETOOTH, socket.SOCK_SEQPACKET, socket.BTPROTO_L2CAP) as s:
+            s.settimeout(10)
+            s.connect((addr, 1))
+            params = b"\x35\x11\x1c" + SERVICE_UUID + b"\xff\xff" + b"\x35\x03\x09\x00\x04" + b"\0"
+            s.send(b"\x06\x00\x01" + len(params).to_bytes(2, "big") + params)
+            reply = s.recv(4096)
+        i = reply.find(b"\x19\x00\x03\x08")  # UUID16 RFCOMM, then uint8 channel
+        if i < 0 or i + 4 >= len(reply):
+            raise Error("Nautilus service not found")
+        return reply[i + 4]
+
+    def __init__(self, addr):
+        channel = self.channel(addr)
+        self.sock = socket.socket(socket.AF_BLUETOOTH, socket.SOCK_STREAM, socket.BTPROTO_RFCOMM)
+        self.sock.settimeout(10)
+        self.sock.connect((addr, channel))
+        self.lead, self.buf = b"\x2a", b""
+
+    def send(self, raw):
+        self.sock.sendall(self.lead + escape(raw))
+        self.lead = b""  # only the first frame needs a leading 2A
+
+    def receive(self, timeout):
+        if not select.select([self.sock], [], [], timeout)[0]:
+            return []
+        data = self.sock.recv(1024)
+        if not data:
+            raise Error("connection closed by the headphones")
+        *chunks, self.buf = (self.buf + data).split(b"\x2a")
+        return [unescape(c) for c in chunks if c]
+
+    def close(self):
+        self.sock.close()
+
+
+def request(link, cmd, data=b""):
+    link.send(build(cmd, data, link.sender))
+    end = time.monotonic() + TIMEOUT
+    while (left := end - time.monotonic()) > 0:
+        for raw in link.receive(left):
+            frame = parse(raw)
+            if frame and frame[1] == cmd:
+                if frame[0]:
+                    raise Rejected("command %02x/%02x rejected" % cmd)
+                return frame[2]
+    raise Error("no reply to command %02x/%02x" % cmd)
+
+
+def connect(mode):
+    if mode != "bt" and (dev := Usb.find()):
+        return Usb(dev)
+    if mode != "usb" and (addr := Bluetooth.find()):
+        return Bluetooth(addr)
+    raise Error("headphones not found (plug in the USB cable or connect via Bluetooth)")
+
+
+def info(link):
+    def version(d):
+        return ".".join(map(str, words(d)[:3]))
+
+    def address(d):
+        lap_high, lap_low, uap, nap = words(d)[:4]
+        return ":".join(f"{b:02X}" for b in (nap >> 8, nap & 255, uap, lap_high, lap_low >> 8, lap_low & 255))
+
+    def battery(d):
+        mv, level = words(d)[:2]
+        text = f"{mv / 1000:.2f} V (level {level})"
+        if level in PLAYTIME:
+            text += f", playtime: {PLAYTIME[level]}"
+        return text
+
+    def charging(d):
+        state = words(d)[0]
+        return CHARGE_STATES[state] if state < len(CHARGE_STATES) else f"state {state}"
+
+    rows = [("Name", PRODUCT, lambda d: d.decode("utf-16le").split("\0")[0]),
+            ("Firmware", FIRMWARE, version), ("Protocol", PROTOCOL, version),
+            ("Bluetooth address", ADDRESS, address),
+            ("Battery", BATTERY, battery), ("Charging", CHARGING, charging)]
+    print(f"{'Connection':17} {link.label}")
+    for label, cmd, fmt in rows:
+        try:
+            data = request(link, cmd)
+            value = fmt(data)
+        except Rejected:
+            value = "not available"
+        except (ValueError, IndexError):
+            value = "unexpected reply: " + data.hex(" ")
+        print(f"{label:17} {value}")
+
+
+def anc_read(link, chip, reg):
+    # Keep a gap, also when switching between the two I²C addresses.
+    time.sleep(0.01)
+    raw = request(link, ANC_GET, u16(chip) + u16(reg))
+    if len(raw) != 2 or raw[1] != 0:
+        raise Error(f"0x{chip:02X}: invalid ANC reply {raw.hex(' ')}")
+    return raw[0]
+
+
+def anc_write(link, chip, reg, value):
+    time.sleep(0.01)
+    reply = request(link, ANC_SET, u16(chip) + u16(reg) + u16(value))
+    if reply:
+        raise Error(f"0x{chip:02X}: unexpected write reply {reply.hex(' ')}")
+    # The outer handler reports success even if the write failed internally.
+    actual = anc_read(link, chip, reg)
+    if actual != value:
+        raise Error(f"0x{chip:02X}: expected 0x{value:02X}, read 0x{actual:02X}")
+
+
+def anc_eval(link, chip):
+    value = anc_read(link, chip, ANC_EVAL)
+    if value == 0xFF:
+        raise Error(f"0x{chip:02X}: invalid EVAL value 0xFF")
+    return value
+
+
+def show_anc(phase, chip, mode, power, evaluation, note=""):
+    mute = ("none", "R", "L", "L+R")[evaluation & 3]
+    monitor = "on" if evaluation & 8 else "off"
+    print(f"{phase:>7} 0x{chip:02X}  ANC_MODE 0x{mode:02X} ({SOURCES[mode >> 6]})  "
+          f"PWR_READ 0x{power:02X}  EVAL 0x{evaluation:02X}  "
+          f"monitor {monitor}  mic mute {mute}{note}", flush=True)
+
+
+def observe_anc(link, original, baseline, mute):
+    start = time.monotonic()
+    changed = set()
+    for second in range(10):
+        remaining = start + second - time.monotonic()
+        if remaining > 0:
+            time.sleep(remaining)
+        elif remaining < -1:
+            continue  # do not catch up on samples after slow replies
+        for chip, mode in original.items():
+            if time.monotonic() >= start + 10:
+                return changed
+            power = anc_read(link, chip, PWR_READ)
+            if power & 0xE0 != 0x20:
+                raise Error(f"0x{chip:02X}: no longer ready (PWR_READ 0x{power:02X})")
+            evaluation = anc_eval(link, chip)
+            actual = anc_read(link, chip, ANC_MODE)
+            if actual == 0xFF:
+                raise Error(f"0x{chip:02X}: invalid ANC_MODE 0xFF")
+            note = ""
+            expected_mode = mode if mute else mode | MUX
+            expected_eval = mute if mute else baseline[chip]
+            if actual != expected_mode:
+                note = "  !! original value" if actual == mode else "  !! ANC_MODE differs"
+            if evaluation != expected_eval:
+                note += "  !! EVAL changed"
+            if note:
+                changed.add(chip)
+            show_anc(f"{time.monotonic() - start:.2f}s", chip, actual, power, evaluation, note)
+    time.sleep(max(0, start + 10 - time.monotonic()))
+    return changed
+
+
+def anc_prepare(link):
+    """Check model, firmware and that both chips are ready."""
+    product = request(link, PRODUCT).decode("utf-16le", errors="replace").split("\0")[0]
+    if product != NAME or request(link, FIRMWARE) != bytes.fromhex("010000000e00"):
+        raise Error("ANC is only supported on the MOMENTUM M2 AEBT with firmware 1.0.14")
+    # 01668E reads bit 5. Check both chips before any further access.
+    samples = {chip: [] for chip in ANC_CHIPS}
+    for i in range(3):
+        if i:
+            time.sleep(0.25)
+        for chip in ANC_CHIPS:
+            samples[chip].append(anc_read(link, chip, PWR_READ))
+    return samples, all(v & 0xE0 == 0x20 for values in samples.values() for v in values)
+
+
+def anc_state(values):
+    values = set(values)
+    if len(values) > 1:
+        return "inconsistent"
+    value = values.pop()
+    return next((name for name, v in ANC_STATES.items() if v == value), f"unknown (EVAL 0x{value:02X})")
+
+
+def anc_set(link, state):
+    """Set a state without automatic restore; write the old values back on error or interrupt.
+
+    ANC_MODE is left alone: even reading it makes the firmware write registers.
+    """
+    target = ANC_STATES[state]
+    if not anc_prepare(link)[1]:
+        raise Error("ANC chips were not ready throughout, no write command sent")
+    before = {chip: anc_eval(link, chip) for chip in ANC_CHIPS}
+    if any(v > 3 for v in before.values()):
+        raise Error("unexpected EVAL value, nothing changed: "
+                    + ", ".join(f"0x{chip:02X}=0x{v:02X}" for chip, v in before.items()))
+
+    def interrupt(signum, frame):
+        raise KeyboardInterrupt
+
+    pending = []
+    signals = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+    previous = {sig: signal.signal(sig, interrupt) for sig in signals}
+    try:
+        try:
+            for chip, old in before.items():
+                if old != target:
+                    # The value may already be set even if the acknowledgement was lost.
+                    pending.append(chip)
+                    anc_write(link, chip, ANC_EVAL, target)
+            if any(anc_eval(link, chip) != target for chip in ANC_CHIPS):
+                raise Error("EVAL changed again after it was set")
+        except BaseException as cause:
+            for sig in signals:
+                signal.signal(sig, signal.SIG_IGN)
+            failures = []
+            for chip in reversed(pending):
+                try:
+                    anc_write(link, chip, ANC_EVAL, before[chip])
+                except (Error, OSError) as exc:
+                    failures.append(f"0x{chip:02X} EVAL to 0x{before[chip]:02X} ({exc})")
+            if failures:
+                raise Error("restore not confirmed: " + "; ".join(failures)) from cause
+            if pending:
+                print("Not applied, previous EVAL values restored and verified.", file=sys.stderr)
+            raise
+    finally:
+        for sig, handler in previous.items():
+            signal.signal(sig, handler)
+    print(f"ANC: {state} (via {link.label}, verified on both chips"
+          f"{'' if pending else ', was already set'})")
+
+
+def anc(link, action):
+    print(f"Experimental ({link.label}). The firmware may set registers even when reading.", flush=True)
+    samples, ready = anc_prepare(link)
+    for chip, values in samples.items():
+        power = values[-1]
+        flags = ("MICS", "MICS_CP", "LINE", "MIC", "HPH", "PWRUP_COMPLETE", "LOW_BAT")
+        active = " ".join(name for bit, name in enumerate(flags) if power & (1 << bit))
+        readings = " ".join(f"0x{v:02X}" for v in values)
+        print(f"0x{chip:02X}  PWR_READ {readings}  last: {active or 'no flags'}", flush=True)
+    if not ready:
+        print("ANC_MODE skipped. Test blocked: the chips were not ready throughout.")
+        if action == "status":
+            return
+        raise Error("ANC test aborted, no write command sent")
+
+    original, baseline = {}, {}
+    for chip in ANC_CHIPS:
+        mode = anc_read(link, chip, ANC_MODE)
+        if mode == 255 or mode != anc_read(link, chip, ANC_MODE):
+            raise Error(f"0x{chip:02X}: invalid or unstable ANC mode")
+        original[chip] = mode
+        baseline[chip] = anc_eval(link, chip)
+        show_anc("before", chip, mode, samples[chip][-1], baseline[chip])
+    if action == "status":
+        print(f"ANC: {anc_state(baseline.values())}")
+        return
+    if any(v >> 6 not in (1, 2) or v & 0x20 for v in original.values()):
+        raise Error("the test needs OP1 or OP2 and an unmuted line input on both chips")
+
+    mute = MIC_MUTE.get(action, 0)
+    if mute and any(baseline.values()):
+        raise Error(f"{action} needs EVAL 0x00 on both chips (run: anc on). Nothing changed.")
+    reg, label = (ANC_EVAL, "EVAL") if mute else (ANC_MODE, "ANC_MODE")
+
+    def interrupt(signum, frame):
+        raise KeyboardInterrupt
+
+    pending = {}
+    signals = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+    previous = {sig: signal.signal(sig, interrupt) for sig in signals}
+    try:
+        try:
+            for chip, mode in original.items():
+                if anc_read(link, chip, ANC_MODE) != mode:
+                    raise Error(f"0x{chip:02X}: mode changed in the meantime")
+                # The chip may already have switched even if the acknowledgement was lost.
+                if mute and anc_eval(link, chip) != baseline[chip]:
+                    raise Error(f"0x{chip:02X}: EVAL changed in the meantime")
+                pending[chip] = baseline[chip] if mute else mode
+                anc_write(link, chip, reg, mute if mute else mode | MUX)
+            print(f"{label} set. Restoring after about 10 s, immediately with Ctrl+C.", flush=True)
+            changed = observe_anc(link, original, baseline, mute)
+        finally:
+            for sig in signals:
+                signal.signal(sig, signal.SIG_IGN)
+            failures = []
+            for chip, saved in reversed(pending.items()):
+                try:
+                    anc_write(link, chip, reg, saved)
+                except (Error, OSError) as exc:
+                    failures.append(f"0x{chip:02X} {label} to 0x{saved:02X} ({exc})")
+            if failures:
+                raise Error("restore not confirmed: " + "; ".join(failures))
+            if pending:
+                print(f"Original {label} values restored and verified.")
+    finally:
+        for sig, handler in previous.items():
+            signal.signal(sig, handler)
+
+    if changed:
+        print("ANC_MODE or EVAL deviated on these chips:",
+              ", ".join(f"0x{chip:02X}" for chip in sorted(changed)))
+    else:
+        print("ANC_MODE and EVAL matched the expected values in all samples.")
+    for chip in ANC_CHIPS:
+        power = anc_read(link, chip, PWR_READ)
+        if power & 0xE0 != 0x20:
+            raise Error(f"0x{chip:02X}: PWR_READ after restore 0x{power:02X}")
+        actual = anc_read(link, chip, ANC_MODE)
+        evaluation = anc_eval(link, chip)
+        show_anc("after", chip, actual, power, evaluation)
+        if mute and evaluation != baseline[chip]:
+            raise Error(f"0x{chip:02X}: EVAL changed again after restore")
+        if actual != original[chip]:
+            raise Error(f"0x{chip:02X}: ANC_MODE changed again after restore")
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    way = ap.add_mutually_exclusive_group()
+    way.add_argument("--usb", dest="mode", action="store_const", const="usb", help="use USB only")
+    way.add_argument("--bt", dest="mode", action="store_const", const="bt", help="use Bluetooth only")
+    sub = ap.add_subparsers(dest="action", required=True)
+    sub.add_parser("info", help="show device information")
+    sub.add_parser("prompts", help="turn voice prompts on or off").add_argument("state", choices=PROMPTS)
+    sub.add_parser("anc", help="set, check or test ANC (experimental)",
+                   description="M2 AEBT with firmware 1.0.14 only. on, bass and off stay set without automatic restore; "
+                   "after a restart ANC is probably on again. status may make the firmware set registers too. "
+                   "test-mute mutes both ANC microphones for 10 s, test-mute-r and test-mute-l only one "
+                   "microphone channel on both chips (not one ear). Switching may cause a brief audio hiccup: "
+                   "take the headphones off first, turn the volume down and keep the connection up. If the connection drops, the restore can fail.").add_argument(
+                       "state", choices=(*ANC_STATES, "status", "test", *MIC_MUTE))
+    args = ap.parse_args()
+    link = None
+    try:
+        link = connect(args.mode)
+        if args.action == "info":
+            info(link)
+        elif args.action == "anc" and args.state in ANC_STATES:
+            anc_set(link, args.state)
+        elif args.action == "anc":
+            anc(link, args.state)
+        else:
+            request(link, SET_PROMPTS, u16(PROMPTS[args.state]))
+            print(f"Voice prompts: {args.state} (via {link.label}, acknowledged by the headphones)")
+    except KeyboardInterrupt:
+        sys.exit("Interrupted.")
+    except (Error, OSError) as e:
+        sys.exit(f"Error: {e}")
+    finally:
+        if link:
+            link.close()
+
+
+if __name__ == "__main__":
+    main()
