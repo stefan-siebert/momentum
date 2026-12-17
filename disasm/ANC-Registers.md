@@ -12,7 +12,7 @@ Confirmed by ear on an M2 with firmware 1.0.14 on 2026-12-17: with 0x03 in EVAL 
 | ANC off | 03 | 9F, unchanged |
 | Bass (only channel L muted) | 02 | 9F, unchanged |
 
-The CLI sets these states with `./momentum anc on`, `anc bass` and `anc off`, without automatic restore. It neither reads nor writes 0x14 while doing so. `anc status` names the current state. These commands have only been tested in simulation so far.
+The CLI sets these states with `./momentum anc on`, `anc bass` and `anc off`, without automatic restore. It neither reads nor writes 0x14 while doing so. `anc status` names the current state. These commands have been tested on the headphones over USB and Bluetooth.
 
 Values are written with 17/02 (chip, 0x3D, value) and then read back with 17/01, because 17/02 reports success even if the write failed internally. The test on the device used `./momentum anc test-mute`, so it lasted about ten seconds. EVAL was 0x03, ANC_MODE 0x9F and PWR_READ 0x3F in all 20 samples. Afterwards both chips were back at 0x00. See the [output](measurements/2026-12-17_anc-test-mute.txt), translated to English; its first line with the connection type is missing.
 
