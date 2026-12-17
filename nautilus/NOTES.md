@@ -224,10 +224,55 @@ Addresses are XAP word addresses.
 
 ### Temperature
 03/04 and 0E/01 (routine 016ea3) take one u16:
-- 0x00FF: analog input, converted as 71 - reading / 15. PSKey USR36 may override both constants. 0x8001 means no sensor.
+- 0x00FF: analog input, converted as 83 - reading / 9. Both constants come from PSKey USR36 (0x2AE) in the dump;
+  without that key the firmware uses 71 and 15. 0x8001 means no sensor.
   Probably a thermistor at the battery, result in °C. `momentum info` uses this one.
   Device test on 2026-12-17: 26, plausible as °C. Open: accuracy and whether it rises while charging.
 - Any other value: VM call 0xB6, probably the sensor inside the chip. Not used.
+
+## DSP programs (static analysis, nothing sent)
+`img1.kap` and `img2.kap` hold the DSP code. There is no disassembler for it here yet, so only byte patterns, immediates,
+tables and call targets were evaluated. Everything in this section was found offline.
+
+**Addresses:** file position in 16-bit words = 2 * program address + 0xD2 (first code block of `img1.kap`).
+With this offset all 18 checked message handlers start directly after a return or jump; the next best offset fits only 6.
+
+### Messages from the main program
+A table at byte 0xB8EF of `img1.kap` pairs message number and program address:
+
+| Message | Address | Message | Address | Message | Address |
+|---|---|---|---|---|---|
+| 6101 | 04B5 | 6107 | 051D | 6110 | 054A |
+| 6102 | 04B9 | 6108 | 0526 | 6113 | 053C |
+| 6103 | 0514 | 6109 | 04CF | 611A | 0554 |
+| 6104 | 04DF | 610A | 04D9 | 611C | 04F7 |
+| 6105 | 04BD | 610B | 18AB | 611E | 052F |
+| 6106 | 04C8 | 610F | 04FA | 8007 / 8008 | 0CF5 / 0CFF |
+
+- 6113 is sent by GetDm (03/00/01, 0C/01), 6110 by SetDm (03/00/02, 0C/02).
+- 6119 is also in the table, with address 0.
+
+### PSKeys used by the DSP
+DSPn = PSKey 0x2258 + n. The main program addresses the same keys as 50 + n.
+
+- **DSP10, DSP11:** 02/19 (read) and 02/20 (store calibration data) reach them as type 1, index 0 and 1 (016b2a, 016bae:
+  key 60 + index). The DSP has both key numbers in a table with the handler 1587, which loads 40 values.
+  Very likely the microphone calibration for calls, one key per microphone. Not music.
+- **DSP16, DSP17:** no direct reference to either number in the main program or the DSP programs.
+  - A DSP routine at 1115 appears to compute DSP0 + number and to handle a block of 25 values. Two default blocks of that
+    size are in the DSP data (bytes 0xBCE6 and 0xBD2A) and contain the same three coefficient triples as both keys.
+    So the DSP is the **probable** reader. Unproven: where the number comes from, and why the keys have 28 words, not 25.
+  - 02/19 and 02/20 with type 2 use key 63 + index, so index 3 and 4 would reach DSP16 and DSP17. An index above the
+    number of audio inputs is only logged as an error, not rejected. This looks like a side effect, not the purpose.
+  - Purpose unknown. A link to music or bass is not shown.
+- **DSP20:** the DSP code contains this key number directly.
+
+### Next step: compare img1 and img2
+Same size (83832 bytes), 4505 bytes differ. The first 0xB318 bytes are identical. Differing ranges (bytes, gaps up to 48 merged):
+B318-B497, B818-B8D7, C884, CB06-D6FF, D73A-DD33, DE9E-DECB, DFBE-DFEB, E01E-E07B, F41E-F453, 10508, 1476C-1476F.
+
+- Guess: filter tables, perhaps for 44.1 and 48 kHz. From 0xB8EF on, data is stored as 24-bit words.
+- Goal: find a music equalizer, calculate its curve and see whether the bass is raised.
 
 ## Full command list
 `commands_secomparser.txt`: names and numbers from `secomparser.dll` (Sennheiser Updater 2.1.2701),
