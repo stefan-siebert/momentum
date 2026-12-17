@@ -21,7 +21,7 @@ trademarks belong to their owners.
 
 | Command | Effect |
 |---|---|
-| `./momentum info` | name, firmware, Bluetooth address, battery, charging state |
+| `./momentum info` | name, firmware, Bluetooth address, battery, charging state, temperature (probably of the battery) |
 | `./momentum prompts on\|off` | voice prompts on or off |
 | `./momentum anc on` | full ANC, as shipped |
 | `./momentum anc bass` | mutes only the microphone channel that cuts the bass; some ANC probably remains |

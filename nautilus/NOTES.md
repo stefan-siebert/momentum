@@ -11,7 +11,8 @@ As of 2026-12-17
   `.dfu` files from the Sennheiser Updater are for other devices.
 - Do not scan blindly. Dangerous even without data: 02/17 and 06/13 (clear pairings),
   02/03 and 13/03 (reboot), 02/25 and 0C/05 (DSP reset).
-- Writing to flash, PSKeys, memory or calibration (11/02, 03/19, 0D/03-04, 0C/02, 10/06, 02/20)
+- Writing to flash, PSKeys, memory or calibration (11/02, 03/19, 0D/03-04, 0C/02, 03/00/02, 10/06, 02/20,
+  and 03/13 and 10/08, which store filter values permanently)
   can damage the device permanently.
 - USB HID: both times a GAIA frame with checksum (flags=1) was sent, a USB reset occurred.
 
@@ -195,6 +196,38 @@ CapTune reads the upper nibble of the "type" field as status: 0x1001 = status 1 
   Open: whether it survives a restart and whether other notification sounds are missing too.
 - Values according to CapTune: 0 everything off, 1 voice, 2 tones only, 3 everything off temporarily.
 - The M2 rejects reading via 07/05, so the current mode cannot be queried.
+
+## Filter and DSP memory commands (static analysis, not sent)
+Addresses are XAP word addresses.
+
+| Command | Routine | Finding |
+|---|---|---|
+| 03/13, 10/08 | 016f75 | **Stores** 11 words for 8000 or 16000 Hz, probably in PSKey USR28/USR29 (flash). Other rates are ignored. |
+| 03/14, 10/09 | 016f8b | Applies the filter for the current sample rate to all configured audio inputs |
+| 03/15, 10/0A | 016f7f | Reads the filter for a sample rate (8000, 16000, 48000) |
+| 03/16, 10/0B | 016f93 | Reads the filter for the current sample rate |
+| 03/00/01, 0C/01 | 016e63 | Sends a 32-bit address to the DSP, the reply is a 32-bit value |
+| 03/00/02, 0C/02 | 016e8e | Sends a 32-bit address and a 32-bit value to the DSP. No address check in this routine. |
+
+- Interpretation: the IIR filter belongs to the **microphone path for calls**, not to music. 015126-015148 collects audio
+  sources with hardware type 3 or 4 (codec or digital microphone in the CSR SDK), and there is no table for 44100 Hz.
+- Defaults are in vm.app, 11 words each, probably enable, gain, b01, b02, a01, a02, b11, b12, a11, a12, DC block:
+
+| Data address | Rate | Words (hex) |
+|---|---|---|
+| AE0F | 8000 | 0001 02f0 0c00 0000 0000 0000 0c34 00e7 0930 02f4 0000 |
+| AE1A | 16000 | 0001 02f0 0c00 0000 0000 0000 0c34 00e7 0930 02f4 0000 |
+| AE25 | 48000 | 0000 0400 0c34 00e7 0930 02f4 081b 03e6 0849 03bf 0001 |
+
+- If this order and 10 fractional bits are right, the 8000 and 16000 Hz filters cut low frequencies, as is common for speech.
+- Any music equalizer is therefore more likely in the DSP programs (`img1.kap`, `img2.kap`).
+
+### Temperature
+03/04 and 0E/01 (routine 016ea3) take one u16:
+- 0x00FF: analog input, converted as 71 - reading / 15. PSKey USR36 may override both constants. 0x8001 means no sensor.
+  Probably a thermistor at the battery, result in °C. `momentum info` uses this one.
+  Device test on 2026-12-17: 26, plausible as °C. Open: accuracy and whether it rises while charging.
+- Any other value: VM call 0xB6, probably the sensor inside the chip. Not used.
 
 ## Full command list
 `commands_secomparser.txt`: names and numbers from `secomparser.dll` (Sennheiser Updater 2.1.2701),

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """momentum - read and configure the Sennheiser MOMENTUM M2 AEBT on Linux.
 
-  momentum info                 name, firmware, Bluetooth address, battery, charging state
+  momentum info                 name, firmware, Bluetooth address, battery, charging state, temperature
   momentum prompts on|off       turn voice prompts on or off
   momentum anc on|bass|off      set ANC; bass: full bass, probably with some ANC left
   momentum anc status           show the ANC state of both chips (experimental)
@@ -32,6 +32,8 @@ TIMEOUT = 3.0
 
 PRODUCT, FIRMWARE, PROTOCOL, ADDRESS = (1, 2), (1, 3), (1, 4), (1, 5)
 BATTERY, CHARGING, SET_PROMPTS = (0x12, 1), (0x12, 2), (7, 1)
+TEMPERATURE = (0x0E, 1)
+EXT_SENSOR = 0xFF  # analog input, probably a thermistor at the battery; 0x8001 = no sensor
 ANC_GET, ANC_SET = (0x17, 1), (0x17, 2)
 ANC_CHIPS = (0x8E, 0x8C)  # 8-bit addresses from the table at BC71
 ANC_MODE, PWR_READ, ANC_EVAL = 0x14, 0x21, 0x3D
@@ -42,7 +44,8 @@ ANC_STATES = {"on": 0x00, "bass": 0x02, "off": 0x03}
 SOURCES = ("microphone", "OP1", "OP2", "disconnected")
 # Only these commands are ever sent. 01/06 (EnterDfu) and anything that clears
 # pairings or writes flash/memory does not belong here.
-ALLOWED = {ANC_GET, ANC_SET, PRODUCT, FIRMWARE, PROTOCOL, ADDRESS, BATTERY, CHARGING, SET_PROMPTS}
+ALLOWED = {ANC_GET, ANC_SET, PRODUCT, FIRMWARE, PROTOCOL, ADDRESS, BATTERY, CHARGING, SET_PROMPTS,
+           TEMPERATURE}
 
 PROMPTS = {"on": 1, "off": 2}
 CHARGE_STATES = ["not connected to a charger", "trickle charging", "charging", "fast charging",
@@ -80,6 +83,8 @@ def crc8(data):
 def build(cmd, data, sender):
     if cmd not in ALLOWED:
         raise Error("command %02x/%02x is not allowed" % cmd)
+    if cmd == TEMPERATURE and data != u16(EXT_SENSOR):
+        raise Error("invalid temperature sensor")
     if cmd in (ANC_GET, ANC_SET):
         fields = words(data)
         if (len(data) != (4 if cmd == ANC_GET else 6) or fields[0] not in ANC_CHIPS
@@ -244,14 +249,22 @@ def info(link):
         state = words(d)[0]
         return CHARGE_STATES[state] if state < len(CHARGE_STATES) else f"state {state}"
 
+    def temperature(d):
+        if len(d) != 2:
+            raise ValueError
+        if words(d)[0] == 0x8001:
+            return "not available"
+        return f"{int.from_bytes(d, 'little', signed=True)} °C"
+
     rows = [("Name", PRODUCT, lambda d: d.decode("utf-16le").split("\0")[0]),
             ("Firmware", FIRMWARE, version), ("Protocol", PROTOCOL, version),
             ("Bluetooth address", ADDRESS, address),
-            ("Battery", BATTERY, battery), ("Charging", CHARGING, charging)]
+            ("Battery", BATTERY, battery), ("Charging", CHARGING, charging),
+            ("Temperature", TEMPERATURE, temperature)]
     print(f"{'Connection':17} {link.label}")
     for label, cmd, fmt in rows:
         try:
-            data = request(link, cmd)
+            data = request(link, cmd, u16(EXT_SENSOR) if cmd == TEMPERATURE else b"")
             value = fmt(data)
         except Rejected:
             value = "not available"

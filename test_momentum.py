@@ -15,6 +15,8 @@ class Device:
     firmware = bytes.fromhex("010000000e00")
     power = b"\x3f\x00"
     fail = None
+    temperature = u16(27)
+    info = {(1, 4): "010000002400", (1, 5): "0000010002000300", (18, 1): "090f0500", (18, 2): "0300"}
 
     def __init__(self):
         self.modes = {0x8e: 0x9f, 0x8c: 0x4a}
@@ -28,6 +30,11 @@ class Device:
             data = m["NAME"].encode("utf-16le")
         elif cmd == m["FIRMWARE"]:
             data = self.firmware
+        elif cmd in self.info:
+            data = bytes.fromhex(self.info[cmd])
+        elif cmd == (14, 1):
+            assert payload == u16(0xff)
+            data = self.temperature
         elif cmd == (23, 1):
             chip, reg = m["words"](payload)
             self.reads.append((chip, reg))
@@ -273,8 +280,19 @@ class TestAnc(unittest.TestCase):
             self.dev.evaluation = dict(zip((142, 140), values))
             self.assertIn(f"ANC: {name}\n", self.invoke("status"))
 
+    def test_info_temperature(self):
+        for raw, text in ((u16(27), "27 °C"), (u16(0xfffb), "-5 °C"), (u16(0x8001), "not available"),
+                          (b"", "unexpected reply")):
+            with self.subTest(text):
+                self.dev.temperature = raw
+                with redirect_stdout(io.StringIO()) as output:
+                    m["info"](self.dev)
+                line = next(x for x in output.getvalue().splitlines() if x.startswith("Temperature"))
+                self.assertIn(text, line)
+                self.assertIn("3.85 V (level 5)", output.getvalue())
+
     def test_allowlist(self):
-        for cmd, data in [((1, 6), b""), ((23, 2), b""), ((23, 2), u16(142)+u16(63)+u16(2)),
+        for cmd, data in [((1, 6), b""), ((14, 1), b""), ((14, 1), u16(0)), ((23, 2), b""), ((23, 2), u16(142)+u16(63)+u16(2)),
                           ((23, 2), u16(142)+u16(0x3d)+u16(8)),
                           ((23, 2), u16(142)+u16(0x3d)+u16(4)),
                           ((23, 1), u16(1)+u16(20))]:
