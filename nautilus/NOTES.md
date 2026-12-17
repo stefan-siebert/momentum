@@ -259,20 +259,82 @@ DSPn = PSKey 0x2258 + n. The main program addresses the same keys as 50 + n.
   key 60 + index). The DSP has both key numbers in a table with the handler 1587, which loads 40 values.
   Very likely the microphone calibration for calls, one key per microphone. Not music.
 - **DSP16, DSP17:** no direct reference to either number in the main program or the DSP programs.
-  - A DSP routine at 1115 appears to compute DSP0 + number and to handle a block of 25 values. Two default blocks of that
-    size are in the DSP data (bytes 0xBCE6 and 0xBD2A) and contain the same three coefficient triples as both keys.
-    So the DSP is the **probable** reader. Unproven: where the number comes from, and why the keys have 28 words, not 25.
+  - Two default blocks in the DSP data (bytes 0xBCE6 and 0xBD2A) contain the same three coefficient triples as both keys.
+    So the DSP is the **probable** reader, but the routine is unknown. It is not 1115, see the equalizer banks below.
   - 02/19 and 02/20 with type 2 use key 63 + index, so index 3 and 4 would reach DSP16 and DSP17. An index above the
     number of audio inputs is only logged as an error, not rejected. This looks like a side effect, not the purpose.
   - Purpose unknown. A link to music or bass is not shown.
 - **DSP20:** the DSP code contains this key number directly.
 
-### Next step: compare img1 and img2
-Same size (83832 bytes), 4505 bytes differ. The first 0xB318 bytes are identical. Differing ranges (bytes, gaps up to 48 merged):
-B318-B497, B818-B8D7, C884, CB06-D6FF, D73A-DD33, DE9E-DECB, DFBE-DFEB, E01E-E07B, F41E-F453, 10508, 1476C-1476F.
+### Comparison of img1 and img2
+Same size (83832 bytes), 4505 bytes differ, the code is identical. From byte 0xB310 on, the file consists of blocks
+`[0200][length in words][address, 32 bit][24-bit words]`. Differences by DSP data address:
 
-- Guess: filter tables, perhaps for 44.1 and 48 kHz. From 0xB8EF on, data is stored as 24-bit words.
-- Goal: find a music equalizer, calculate its curve and see whether the bass is raised.
+| Address | Size | Finding |
+|---|---|---|
+| 5E3B, 60E3 | 128 and 64 values | Same curve in two lengths, 0.62 to 0.83. Probably gains per frequency bin for 16 and 8 kHz speech. |
+| FF7D02, FF8682 | 1022 and 510 values | Not decoded. Sizes fit the two tables above, so probably also call processing. |
+| FF8B7C-FF8C1B | 24-bit values | Only the last bit differs, except for two small values. |
+| FF9379 | EQ bank 2 | Call filter, see below |
+| 68C3, FFAFFF | 1 word each | 2 / 3 and 1 / 2; the second is probably the image number |
+
+So the differences are very likely two tunings for phone calls, **not music and not 44.1 / 48 kHz**.
+
+**Selection:** the main program (0170A6) loads image 2 if the value read at 014715 / 0149F0 is 0x4A or 0x4B, otherwise
+image 1. The read looks like PSKey USR2 (0x28C), perhaps a model variant. This key is not in the dumped settings, so
+image 1 is likely in use here. 014A17 can also select the image by parameter.
+
+### Equalizer banks in the DSP
+22 banks of 28 words start at FF9341: gain, exponent, number of stages, then 5 x (b0, b1, b2, a1, a2), all halved.
+Pointer tables: 6722 (banks 0-12) and 67F4 (banks 13-21). Banks 5-9 and 13-21 are flat.
+
+- The DSP callback at 1115 computes key number - 0x2258 and uses it as index into 6722. So PSKey DSP*n* replaces
+  bank *n* (0-12). How this fits the calibration data in DSP10 and DSP11 is open.
+- Banks 0-3 and 10-12 have round corner frequencies at 8 or 16 kHz and a high-pass: call filters.
+- **Bank 4 is a music EQ.** Only 44.1 kHz gives round values. It is the same in both images, and its key DSP4 (0x225C)
+  is not in the dumped settings, so the default below would apply.
+
+| Stage | Type | Frequency | Effect |
+|---|---|---|---|
+| 1 | peak | 1700 Hz | -12 dB, plus -1 dB overall |
+| 2 | peak | 7100 Hz | -12 dB |
+| 3 | peak | 350 Hz | -12 dB |
+| 4 | peak | 90 Hz | +4 dB, plus -7 dB overall |
+
+Calculated curve at 44.1 kHz (filter only, not the sound at the ear):
+
+| Hz | 20 | 50 | 90 | 150 | 350 | 500 | 1000 | 1700 | 4000 | 7100 | 10000 | 15000 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| dB | -8.0 | -7.8 | -4.3 | -8.4 | -22.1 | -13.6 | -17.0 | -20.3 | -15.7 | -22.4 | -12.2 | -8.7 |
+
+- 90 Hz is about 13 dB above 1 kHz: partly a real boost (+4 dB), mostly because the mids are lowered.
+- Open: how 48 kHz is handled. With the same coefficients all frequencies would move up by 9 percent.
+- Correction: the earlier guess that 1115 also reads DSP16 and DSP17 does not hold, table 6722 ends at 12.
+
+### How the DSP selects a bank
+From file byte 0x10514 on, `img1.kap` holds call lists: `[count][function][arguments]`, 32-bit values with the low word
+first, 0 ends a list. A list is addressed as E00000 + index; index 0 is file byte 0x105F0.
+
+- **Mode table:** index 4DC, 9 modes with 13 lists each. The routine at 01E0 reads 4DC + 13 * mode + column.
+  The mode is in DSP variable FF99CD; 017F stores it and then runs several columns, among them column 11.
+- **Column 11 loads the EQ banks** through 1104 (structure, bank number). Structures 68A2 and FF98A2 are probably
+  left and right for music:
+
+| Mode | List | Banks for 68A2 / FF98A2 | Use |
+|---|---|---|---|
+| 2 | 460 | 3 / 3 | call |
+| 3 | 358 | 1 / 0 | call |
+| 4 | 220 | 3 / 2 | call |
+| **5** | **FF1** (file byte 0x145B4) | **4 / 4** | very likely music |
+| 8 | 105B | none | unknown |
+
+- **The EQ is in the signal path of mode 5:** its main list 2BD runs the chain at E3F, which calls the EQ function 1133
+  for both structures.
+- Mode 5 also registers the second table 67F4 (flat banks) with 2015. Handler 2019 would switch to it on message 611A
+  with ID 1. All six calls of the 611A wrapper (017150) in the main program use ID 0 or 6, so no sender was found and
+  bank 4 should stay active.
+- Not shown: where the main program requests mode 5 for music. "Music" follows from the 44.1 kHz filter, the same bank
+  on both channels and the call banks in modes 2 to 4. Nothing was measured on the headphones.
 
 ## Full command list
 `commands_secomparser.txt`: names and numbers from `secomparser.dll` (Sennheiser Updater 2.1.2701),
