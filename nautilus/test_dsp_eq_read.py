@@ -2,7 +2,7 @@
 import io
 import runpy
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
@@ -47,11 +47,11 @@ class TestRead(unittest.TestCase):
     def setUp(self):
         self.dev = Device()
 
-    def invoke(self):
+    def invoke(self, *args):
         clock = iter(range(100000))
         with (patch("time.sleep"), patch("time.monotonic", side_effect=lambda: next(clock) * 0.1),
               redirect_stdout(io.StringIO()) as out):
-            d["run"](self.dev)
+            d["run"](self.dev, *args)
         return out.getvalue()
 
     def test_music(self):
@@ -92,6 +92,34 @@ class TestRead(unittest.TestCase):
         with self.assertRaisesRegex(m["Error"], "no reply"):
             self.invoke()
         self.assertEqual(len(self.dev.reads), 1)
+
+    def test_activity(self):
+        self.assertIn("Channel A: filter memory is empty", self.invoke(d["activity"]))
+        self.dev.memory[0x4185] = 7
+        self.assertIn("Channel A: filter memory is not empty but stands still", self.invoke(d["activity"]))
+
+        class Running(dict):
+            def __getitem__(self, a):
+                if a == 0x41A3:
+                    self[a] = self.get(a) + 1
+                return self.get(a)
+        self.dev.memory = Running(self.dev.memory)
+        self.assertIn("Channel B: filter memory changes", self.invoke(d["activity"]))
+        self.assertEqual(self.dev.commands, {(1, 2), (1, 3), (12, 1)})
+
+    def test_scan_only_reads(self):
+        with redirect_stderr(io.StringIO()):
+            out = self.invoke(d["scan"])
+        self.assertIn("0068A2 FF93B1 FF93B1\n", out)
+        self.assertEqual(self.dev.commands, {(1, 2), (1, 3), (12, 1)})
+        self.assertFalse([a for a in self.dev.reads if a & 0xFFFF >= 0xFE00])  # no hardware registers
+
+    def test_modules(self):
+        self.assertIn("Modules on: none", self.invoke(d["modules"]))
+        self.dev.memory[0x6161] = 1
+        out = self.invoke(d["modules"])
+        self.assertIn("Modules on: 02", out)
+        self.assertRegex(out, "equalizer +on")
 
     def test_other_addresses_refused(self):
         for address in (0, 0x1000, 0xFF9340, BANK4 | 1 << 24):

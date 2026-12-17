@@ -1,6 +1,6 @@
 # MOMENTUM M2 AEBT: Nautilus protocol
 
-As of 2026-12-17
+As of 2026-12-18
 
 ## WARNING
 - **`01/06` = `Service_EnterDfu`: NEVER SEND IT CASUALLY**, only deliberately to read out the firmware
@@ -13,7 +13,8 @@ As of 2026-12-17
   02/03 and 13/03 (reboot), 02/25 and 0C/05 (DSP reset).
 - Writing to flash, PSKeys, memory or calibration (11/02, 03/19, 0D/03-04, 0C/02, 03/00/02, 10/06, 02/20,
   and 03/13 and 10/08, which store filter values permanently)
-  can damage the device permanently.
+  can damage the device permanently. Only exception so far: 0C/02 for DSP memory through `dsp_eq_write.py`, which limits
+  the addresses to the unused equalizer bank 7 and the two bank pointers.
 - USB HID: both times a GAIA frame with checksum (flags=1) was sent, a USB reset occurred.
 
 ## DFU mode
@@ -197,7 +198,7 @@ CapTune reads the upper nibble of the "type" field as status: 0x1001 = status 1 
 - Values according to CapTune: 0 everything off, 1 voice, 2 tones only, 3 everything off temporarily.
 - The M2 rejects reading via 07/05, so the current mode cannot be queried.
 
-## Filter and DSP memory commands (static analysis, only 0C/01 was sent)
+## Filter and DSP memory commands (static analysis, only 0C/01 and 0C/02 were sent)
 Addresses are XAP word addresses.
 
 | Command | Routine | Finding |
@@ -292,7 +293,7 @@ Pointer tables: 6722 (banks 0-12) and 67F4 (banks 13-21). Banks 5-9 and 13-21 ar
 - The DSP callback at 1115 computes key number - 0x2258 and uses it as index into 6722. So PSKey DSP*n* replaces
   bank *n* (0-12). How this fits the calibration data in DSP10 and DSP11 is open.
 - Banks 0-3 and 10-12 have round corner frequencies at 8 or 16 kHz and a high-pass: call filters.
-- **Bank 4 is a music EQ.** Only 44.1 kHz gives round values. It is the same in both images, and its key DSP4 (0x225C)
+- **Bank 4 looks like a music EQ**, but no effect on music was found (see the tests below). Only 44.1 kHz gives round values. It is the same in both images, and its key DSP4 (0x225C)
   is not in the dumped settings, so the default below would apply.
 
 | Stage | Type | Frequency | Effect |
@@ -326,25 +327,43 @@ first, 0 ends a list. A list is addressed as E00000 + index; index 0 is file byt
 | 2 | 460 | 3 / 3 | call |
 | 3 | 358 | 1 / 0 | call |
 | 4 | 220 | 3 / 2 | call |
-| **5** | **FF1** (file byte 0x145B4) | **4 / 4** | music (confirmed, see below) |
+| **5** | **FF1** (file byte 0x145B4) | **4 / 4** | selected during music, but see the listening test below |
 | 8 | 105B | none | unknown |
 
-- **The EQ is in the signal path of mode 5:** its main list 2BD runs the chain at E3F, which calls the EQ function 1133
+- **The EQ is in a processing chain of mode 5:** its main list 2BD runs the chain at E3F, which calls the EQ function 1133
   for both structures.
 - Mode 5 also registers the second table 67F4 (flat banks) with 2015. Handler 2019 would switch to it on message 611A
   with ID 1. All six calls of the 611A wrapper (017150) in the main program use ID 0 or 6, so no sender was found.
-  Bank 4 was active during playback.
+  Bank 4 was selected during playback.
 - Not shown: where the main program requests mode 5.
 
-**Confirmed on the headphones** (2026-12-17, Bluetooth, read with [dsp_eq_read.py](dsp_eq_read.py)):
+**Read from the headphones** (2026-12-17, Bluetooth, read with [dsp_eq_read.py](dsp_eq_read.py)):
 
 | State | Mode | Banks for 68A2 / FF98A2 |
 |---|---|---|
 | no music | 0 | 1 / 0, the start values from the firmware |
 | music playing | **5** | **4 / 4** |
 
-- The coefficients read from bank 4 give the curve calculated above. So the factory equalizer is in use for music.
-- Not measured: the sound itself, and the sample rate of the stream.
+- The coefficients read from bank 4 give the curve calculated above.
+- **Listening test on 2026-12-18, ANC off, Bluetooth** ([dsp_eq_write.py](dsp_eq_write.py)): bank 7 was filled with the
+  same curve but 20 dB lower, and both pointers were set to it for 30 s. They still pointed there at the end, but
+  **no change was audible**.
+- **Filter memory during music on 2026-12-18, Bluetooth** (`dsp_eq_read.py --activity`): the first 12 words at 4180 and
+  41A0 were zero in three passes, and the pointers in word 1 of both structures did not move. Together with the listening
+  test: **this equalizer very likely does not process the music.** The explanation of the strong bass is open again.
+  Condition variables in the same run: 63DD = 1, 63C4 = 0, 63C5 = 3, 6A2F = 0.
+- **Why (static analysis):** every module in a chain has an ID and an on/off flag at 615F + ID. The chain runner (12C6)
+  skips modules whose flag is 0. The equalizer has ID 2 (flag 6161), the other modules of chains E3F and E59 have 2C, 19
+  and 37. Message 610F can set all flags; FF99E7 was 0 in the scan, so it was apparently not sent and the defaults of
+  the mode apply (13F3, 4 words per mode from 6359).
+- **Flags read during music on 2026-12-18** (`dsp_eq_read.py --modules`): on are 19, 27, 2C and 37, **the equalizer (02)
+  is off**, and no mask was sent. So the factory equalizer is not the source of the strong bass.
+- The modules that are on in these chains, read from the code and not yet from the device: 18FA (2C) and 1CB9 (19) end
+  in the gain loop at 20B8, and 174C (37) copies or mixes buffers (20C2). No filter was found among them. Where 27 is
+  used is open.
+- The scan (`dsp_eq_read.py --scan`) showed changing read and write positions at 68DE and FF98E6, so audio does run
+  through the buffers of mode 5.
+- 0C/02 takes address and value, each high word first. Every write to bank 7 and the two pointers was read back correctly.
 - 0C/01 takes the address as two words, high word first. The reply is high word, low word and 2.
 
 ## Full command list
