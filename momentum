@@ -510,7 +510,7 @@ def main():
     sub.add_parser("prompts", help="turn voice prompts on or off").add_argument("state", choices=PROMPTS)
     sub.add_parser("anc", help="set, check or test ANC (experimental)",
                    description="M2 AEBT with firmware 1.0.14 only. on, bass and off stay set without automatic restore; "
-                   "after a restart ANC is probably on again. status may make the firmware set registers too. "
+                   "after a restart ANC is on again. status may make the firmware set registers too. "
                    "test-mute mutes both ANC microphones for 10 s, test-mute-r and test-mute-l only one "
                    "microphone channel on both chips (not one ear). Switching may cause a brief audio hiccup: "
                    "take the headphones off first, turn the volume down and keep the connection up. If the connection drops, the restore can fail.").add_argument(

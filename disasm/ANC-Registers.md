@@ -24,7 +24,7 @@ Values are written with 17/02 (chip, 0x3D, value) and then read back with 17/01,
 
 Open:
 - Bluetooth, unplugging USB, longer use and phone calls with ANC off
-- Restart: the setting probably does not survive it, because 01680A and 016810 clear both bits during power-up
+- Restart: the setting does not survive it (tested). Matching this, 01680A and 016810 clear both bits during power-up
 - Listening impression with 0x01 (`anc test-mute-r`) and the remaining noise reduction with 0x02
 
 ## Identification

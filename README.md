@@ -36,16 +36,16 @@ is plugged in and Bluetooth otherwise. Force one with `--usb` or `--bt`.
 
 - Without ANC the music has noticeably more bass and volume. That is one listener's impression without level
   matching. The feedback microphone inside the ear cup probably treats low notes as noise and cancels part of them.
-- The setting should be lost when the headphones restart, because the firmware clears the bits during power-up.
+- The setting is lost when the headphones restart: ANC is on again, because the firmware clears the bits during power-up.
 - `on`, `bass` and `off` check the model, the firmware version and the chips before they write, and verify the
   result. On an error or Ctrl+C they write the previous values back. This can fail if the connection drops.
 
 ### Status
 
 The 10-second tests of the same register values worked on one pair of headphones with firmware **1.0.14**.
-The persistent `on`, `bass` and `off` commands have been tested on the headphones over USB and Bluetooth. Still open:
-behaviour after a restart, after unplugging USB, and during phone calls. ANC commands refuse to run on any other model
-or firmware.
+The persistent `on`, `bass` and `off` commands have been tested on the headphones over USB and Bluetooth. After a
+restart ANC is on again. Still open: behaviour after unplugging USB and during phone calls. ANC commands refuse to run
+on any other model or firmware.
 
 ## Installation
 
