@@ -197,7 +197,7 @@ CapTune reads the upper nibble of the "type" field as status: 0x1001 = status 1 
 - Values according to CapTune: 0 everything off, 1 voice, 2 tones only, 3 everything off temporarily.
 - The M2 rejects reading via 07/05, so the current mode cannot be queried.
 
-## Filter and DSP memory commands (static analysis, not sent)
+## Filter and DSP memory commands (static analysis, only 0C/01 was sent)
 Addresses are XAP word addresses.
 
 | Command | Routine | Finding |
@@ -230,9 +230,9 @@ Addresses are XAP word addresses.
   Device test on 2026-12-17: 26, plausible as °C. Open: accuracy and whether it rises while charging.
 - Any other value: VM call 0xB6, probably the sensor inside the chip. Not used.
 
-## DSP programs (static analysis, nothing sent)
+## DSP programs (static analysis, partly confirmed by reading)
 `img1.kap` and `img2.kap` hold the DSP code. There is no disassembler for it here yet, so only byte patterns, immediates,
-tables and call targets were evaluated. Everything in this section was found offline.
+tables and call targets were evaluated. Everything was found offline unless marked as confirmed.
 
 **Addresses:** file position in 16-bit words = 2 * program address + 0xD2 (first code block of `img1.kap`).
 With this offset all 18 checked message handlers start directly after a return or jump; the next best offset fits only 6.
@@ -281,8 +281,9 @@ Same size (83832 bytes), 4505 bytes differ, the code is identical. From byte 0xB
 So the differences are very likely two tunings for phone calls, **not music and not 44.1 / 48 kHz**.
 
 **Selection:** the main program (0170A6) loads image 2 if the value read at 014715 / 0149F0 is 0x4A or 0x4B, otherwise
-image 1. The read looks like PSKey USR2 (0x28C), perhaps a model variant. This key is not in the dumped settings, so
-image 1 is likely in use here. 014A17 can also select the image by parameter.
+image 1. The read looks like PSKey USR2 (0x28C), perhaps a model variant. This key is not in the dumped settings,
+but **image 2 was loaded** when read from the headphones on 2026-12-17 (`dsp_eq_read.py`, FFAFFF = 2). 014A17 can also
+select the image by parameter.
 
 ### Equalizer banks in the DSP
 22 banks of 28 words start at FF9341: gain, exponent, number of stages, then 5 x (b0, b1, b2, a1, a2), all halved.
@@ -325,16 +326,26 @@ first, 0 ends a list. A list is addressed as E00000 + index; index 0 is file byt
 | 2 | 460 | 3 / 3 | call |
 | 3 | 358 | 1 / 0 | call |
 | 4 | 220 | 3 / 2 | call |
-| **5** | **FF1** (file byte 0x145B4) | **4 / 4** | very likely music |
+| **5** | **FF1** (file byte 0x145B4) | **4 / 4** | music (confirmed, see below) |
 | 8 | 105B | none | unknown |
 
 - **The EQ is in the signal path of mode 5:** its main list 2BD runs the chain at E3F, which calls the EQ function 1133
   for both structures.
 - Mode 5 also registers the second table 67F4 (flat banks) with 2015. Handler 2019 would switch to it on message 611A
-  with ID 1. All six calls of the 611A wrapper (017150) in the main program use ID 0 or 6, so no sender was found and
-  bank 4 should stay active.
-- Not shown: where the main program requests mode 5 for music. "Music" follows from the 44.1 kHz filter, the same bank
-  on both channels and the call banks in modes 2 to 4. Nothing was measured on the headphones.
+  with ID 1. All six calls of the 611A wrapper (017150) in the main program use ID 0 or 6, so no sender was found.
+  Bank 4 was active during playback.
+- Not shown: where the main program requests mode 5.
+
+**Confirmed on the headphones** (2026-12-17, Bluetooth, read with [dsp_eq_read.py](dsp_eq_read.py)):
+
+| State | Mode | Banks for 68A2 / FF98A2 |
+|---|---|---|
+| no music | 0 | 1 / 0, the start values from the firmware |
+| music playing | **5** | **4 / 4** |
+
+- The coefficients read from bank 4 give the curve calculated above. So the factory equalizer is in use for music.
+- Not measured: the sound itself, and the sample rate of the stream.
+- 0C/01 takes the address as two words, high word first. The reply is high word, low word and 2.
 
 ## Full command list
 `commands_secomparser.txt`: names and numbers from `secomparser.dll` (Sennheiser Updater 2.1.2701),
