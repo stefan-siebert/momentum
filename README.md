@@ -44,8 +44,8 @@ is plugged in and Bluetooth otherwise. Force one with `--usb` or `--bt`.
 
 The 10-second tests of the same register values worked on one pair of headphones with firmware **1.0.14**.
 The persistent `on`, `bass` and `off` commands have been tested on the headphones over USB and Bluetooth. After a
-restart ANC is on again. Still open: behaviour after unplugging USB and during phone calls. ANC commands refuse to run
-on any other model or firmware.
+restart ANC is on again. After unplugging USB it stays off. Still open: behaviour during phone calls. ANC commands
+refuse to run on any other model or firmware.
 
 ## Installation
 

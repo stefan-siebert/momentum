@@ -22,9 +22,13 @@ Values are written with 17/02 (chip, 0x3D, value) and then read back with 17/01,
 
 **Single channels:** With 0x02 (`anc test-mute-l`, MICL) the full bass is there, judged by ear. R and L are channels of each chip, not the ears. Interpretation: in the M2, L is the inner microphone and R the outer one, the reverse of the example circuit. The inner microphone would then run through the mixer input, and 0xDF would only have disconnected the outer one. That would explain why no clear difference was audible.
 
+Tested with the persistent commands:
+- USB and Bluetooth both work
+- Unplugging USB: ANC stays off
+- Restart: ANC is on again. Matching this, 01680A and 016810 clear both bits during power-up
+
 Open:
-- Bluetooth, unplugging USB, longer use and phone calls with ANC off
-- Restart: the setting does not survive it (tested). Matching this, 01680A and 016810 clear both bits during power-up
+- Longer use and phone calls with ANC off
 - Listening impression with 0x01 (`anc test-mute-r`) and the remaining noise reduction with 0x02
 
 ## Identification
