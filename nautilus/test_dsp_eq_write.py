@@ -147,6 +147,33 @@ class TestWrite(unittest.TestCase):
         self.assertEqual(self.state(), [FACTORY, FACTORY, 0])
         self.assertNotIn((FLAG, 1), self.dev.writes)
 
+    def test_on_stays_and_off_undoes(self):
+        self.assertIn("stays on", self.invoke("listen", "medium"))
+        self.assertEqual(self.state(), [OWN, OWN, 1])
+        self.assertIn("is on (medium)", self.invoke("status"))
+        self.invoke("restore")
+        self.assertEqual(self.state(), [FACTORY, FACTORY, 0])
+        self.assertIn("factory state", self.invoke("status"))
+
+    def test_on_again_changes_the_preset_while_off(self):
+        self.invoke("listen", "mild")
+        seen = []
+        self.dev.hook = lambda a, v: (seen.append(self.dev.memory[FLAG]) if OWN <= a < OWN + 28 else None, v)[1]
+        self.invoke("listen", "strong")
+        self.assertEqual(set(seen), {0})
+        self.assertIn("is on (strong)", self.invoke("status"))
+
+    def test_failed_on_is_undone(self):
+        self.dev.hook = lambda a, v: FACTORY if a == POINTERS[1] else v
+        with self.assertRaisesRegex(Error, "but read"):
+            self.invoke("listen", "mild")
+        self.assertEqual(self.state(), [FACTORY, FACTORY, 0])
+
+    def test_status_writes_nothing(self):
+        self.dev.memory[FLAG] = 1
+        self.assertIn("Mixed state", self.invoke("status"))
+        self.assertEqual(self.dev.writes, [])
+
     def test_restore_command(self):
         self.dev.memory.update({POINTERS[0]: OWN, POINTERS[1]: OWN, FLAG: 1})
         self.invoke("restore")

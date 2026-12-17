@@ -1,10 +1,15 @@
 #!/usr/bin/env python3
 """Own music equalizer for the MOMENTUM M2 AEBT (firmware 1.0.14 only), as an experiment.
 
+  dsp_eq_write.py on mild             switch the equalizer on with this preset and leave it on
+  dsp_eq_write.py off                 equalizer off, back to the factory state
+  dsp_eq_write.py status              show whether the own equalizer is on
+  dsp_eq_write.py listen mild         like on, but undo after 30 s
+  dsp_eq_write.py load mild           only fill the unused bank 7, the sound does not change
   dsp_eq_write.py probe               write one unused word, read it back, restore it
-  dsp_eq_write.py load mild           fill the unused bank 7, the sound does not change
-  dsp_eq_write.py listen mild         fill bank 7, switch the equalizer on with it, undo after 30 s
-  dsp_eq_write.py restore             equalizer off, back to bank 4
+
+The setting is only in the memory of the DSP. It is probably lost when the music pauses, a call
+comes in or the headphones restart; then run "on" again.
 
 Nothing is sent without --send. Presets cut the bass at 90 Hz: mild (-4 dB), medium (-7 dB),
 strong (-10 dB). "quiet" lowers everything by 20 dB, to hear whether the equalizer works at all.
@@ -195,13 +200,32 @@ def restore(link):
                     + ". Stop the music and switch the headphones off")
 
 
-def listen(link, preset, seconds):
+def status(link):
+    state = [*check_state(link), read(link, FLAG)]
+    if state == [OWN, OWN, 1]:
+        bank = read_bank(link, OWN)
+        name = next((p for p in (*PRESETS, QUIET) if make_bank(p) == bank), "unknown values")
+        print(f"The own equalizer is on ({name})")
+    elif state == [FACTORY, FACTORY, 0]:
+        print("The equalizer is off (factory state)")
+    else:
+        print("Mixed state: " + " ".join(f"{v:06X}" for v in state) + '. Run "off"')
+    return state
+
+
+def listen(link, preset, seconds=None):
+    """Switch the equalizer on with a preset. Without seconds it stays on."""
+    if [*check_state(link), read(link, FLAG)] == [OWN, OWN, 1]:
+        restore(link)  # bank 7 is only rewritten while it is not in use
     load(link, preset)
     try:
         check_mode(link)
         for pointer in POINTERS:
             write(link, pointer, OWN)
         write(link, FLAG, 1)
+        if seconds is None:
+            print(f"The equalizer is on with '{preset}' and stays on")
+            return
         print(f"The equalizer is on with bank 7 for {seconds} s, Ctrl+C ends it early", flush=True)
         time.sleep(seconds)
         check_mode(link)
@@ -209,14 +233,21 @@ def listen(link, preset, seconds):
             print("Equalizer and bank 7 were still on at the end")
         else:
             print("The headphones changed the equalizer settings in the meantime")
-    finally:
-        handlers = [(s, signal.signal(s, signal.SIG_IGN)) for s in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)]
-        try:
-            restore(link)
-        finally:
-            for s, handler in handlers:
-                signal.signal(s, handler)
+    except BaseException:
+        undo(link)
+        raise
+    undo(link)
     print("The equalizer is off again, bank 4 is selected")
+
+
+def undo(link):
+    """restore() that signals cannot interrupt."""
+    handlers = [(s, signal.signal(s, signal.SIG_IGN)) for s in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)]
+    try:
+        restore(link)
+    finally:
+        for s, handler in handlers:
+            signal.signal(s, handler)
 
 
 def interrupt(signum, frame):
@@ -232,7 +263,7 @@ def seconds(text):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("action", choices=("probe", "load", "listen", "restore"))
+    ap.add_argument("action", choices=("on", "off", "status", "listen", "load", "probe", "restore"))
     ap.add_argument("preset", nargs="?", choices=(*PRESETS, QUIET))
     ap.add_argument("--send", action="store_true", help="really write to the headphones")
     ap.add_argument("--seconds", type=seconds, default=30, help="listening time, 5 to 120 (default 30)")
@@ -240,8 +271,13 @@ def main():
     way.add_argument("--usb", dest="way", action="store_const", const="usb", help="use USB only")
     way.add_argument("--bt", dest="way", action="store_const", const="bt", help="use Bluetooth only")
     args = ap.parse_args()
-    if (args.action in ("load", "listen")) != bool(args.preset):
-        ap.error("load and listen need a preset, probe and restore take none")
+    if (args.action in ("on", "load", "listen")) != bool(args.preset):
+        ap.error("on, load and listen need a preset, the other actions take none")
+    if args.action == "restore":
+        args.action = "off"
+    if not args.send and args.action == "status":
+        print("Nothing sent. status only reads, add --send")
+        return
     if not args.send:
         print("Nothing sent. Planned writes with 0C/02, each one read back:")
         if args.action == "probe":
@@ -250,10 +286,10 @@ def main():
             print(f"  {OWN:06X}-{OWN + WORDS - 1:06X}  bank 7: "
                   + ("20 dB lower everywhere" if args.preset == QUIET
                      else f"{PRESETS[args.preset]} dB at {FREQ} Hz, 0 dB elsewhere"))
-        if args.action == "listen":
+        if args.action in ("on", "listen"):
             print("".join(f"  {p:06X}  {OWN:06X} (bank 7)\n" for p in POINTERS)
-                  + f"  {FLAG:06X}  000001 (equalizer on)\n  after {args.seconds} s:")
-        if args.action in ("listen", "restore"):
+                  + f"  {FLAG:06X}  000001 (equalizer on)" + (f"\n  after {args.seconds} s:" * (args.action == "listen")))
+        if args.action in ("listen", "off"):
             print(f"  {FLAG:06X}  000000 (equalizer off)")
             print("\n".join(f"  {p:06X}  {FACTORY:06X} (bank 4)" for p in POINTERS))
         return
@@ -267,14 +303,16 @@ def main():
             probe(link)
         elif args.action == "load":
             load(link, args.preset)
-        elif args.action == "listen":
-            listen(link, args.preset, args.seconds)
+        elif args.action == "status":
+            status(link)
+        elif args.action in ("on", "listen"):
+            listen(link, args.preset, args.seconds if args.action == "listen" else None)
         else:
             check_state(link)
             restore(link)
             print("The equalizer is off, bank 4 is selected")
     except KeyboardInterrupt:
-        sys.exit("Interrupted. The equalizer is off.")
+        sys.exit("Interrupted.")
     except (Error, OSError) as e:
         sys.exit(f"Error: {e}")
     finally:
