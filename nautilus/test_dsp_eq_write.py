@@ -10,22 +10,22 @@ from unittest.mock import patch
 d = runpy.run_path(str(Path(__file__).with_name("dsp_eq_write.py")))
 g = d["prepare"].__globals__
 m, u16, Error = d["m"], d["u16"], d["Error"]
-FACTORY, OWN, POINTERS = d["FACTORY"], d["OWN"], d["POINTERS"]
+FACTORY, OWN, POINTERS, FLAG = d["FACTORY"], d["OWN"], d["POINTERS"], d["FLAG"]
 
 
-def peak(gain):  # like the factory: +4 dB at 90 Hz, -7 dB overall
+def peak(gain):
     return [d["word"](v) for v in d["bass_stage"](gain)]
 
 
 FLAT = [0x400000, 0, 0, 0, 0]
-BANK4 = [0x400000, 1, 4] + FLAT * 3 + peak(4) + FLAT
+BANK4 = [0x400000, 1, 4] + FLAT * 3 + peak(-4) + FLAT  # stands in for the factory values
 
 
 class Device:
     label, sender = "Simulation", 4
 
     def __init__(self):
-        self.memory = {a: 0 for a in d["r"]["ALLOWED"]}
+        self.memory = {a: 0 for a in {*d["r"]["ALLOWED"], FLAG}}
         self.memory |= {d["r"]["VERSION"]: 0x503031, d["r"]["MODE"]: 5, **dict.fromkeys(POINTERS, FACTORY)}
         self.memory |= {FACTORY + i: v for i, v in enumerate(BANK4)}
         self.start = dict(self.memory)
@@ -77,6 +77,9 @@ class TestWrite(unittest.TestCase):
     def pointers(self):
         return [self.dev.memory[p] for p in POINTERS]
 
+    def state(self):
+        return [*self.pointers(), self.dev.memory[FLAG]]
+
     def test_probe_restores(self):
         self.assertIn("writing works (with", self.invoke("probe"))
         self.assertEqual(self.dev.memory, self.dev.start)
@@ -101,30 +104,33 @@ class TestWrite(unittest.TestCase):
 
     def test_presets_lower_the_bass(self):
         for preset, drop in (("mild", 4), ("medium", 7), ("strong", 10)):
-            bank = d["make_bank"](BANK4, preset)
-            d["check_bank"](BANK4, bank)
-            diff = [d["level"](*d["decode"](b), 90, 44100) for b in (BANK4, bank)]
-            self.assertAlmostEqual(diff[0] - diff[1], drop, places=1)
+            bank = d["make_bank"](preset)
+            d["check_bank"](bank)
+            self.assertAlmostEqual(d["level"](*d["decode"](bank), 90, 44100), -drop, places=1)
+            self.assertAlmostEqual(d["level"](*d["decode"](bank), 2000, 44100), 0, delta=0.1)
 
     def test_quiet_is_20_db_lower_everywhere(self):
-        bank = d["make_bank"](BANK4, "quiet")
-        d["check_bank"](BANK4, bank)
+        bank = d["make_bank"]("quiet")
+        d["check_bank"](bank)
         for f in (20, 90, 1000, 10000):
-            old, new = (d["level"](*d["decode"](b), f, 44100) for b in (BANK4, bank))
-            self.assertAlmostEqual(old - new, 20, delta=0.2)  # 24-bit rounding
+            self.assertAlmostEqual(d["level"](*d["decode"](bank), f, 44100), -20, places=2)
 
     def test_louder_and_unstable_refused(self):
         with self.assertRaisesRegex(Error, "louder"):
-            d["check_bank"](BANK4, BANK4[:18] + peak(6) + FLAT)
+            d["check_bank"]([0x400000, 1, 1] + peak(1) + [0] * 20)
+        with self.assertRaisesRegex(Error, "louder"):
+            d["check_bank"]([0x400000, 2, 0] + [0] * 25)
         with self.assertRaisesRegex(Error, "unstable"):
-            d["check_bank"](BANK4, BANK4[:22] + [0x7FFFFF] + FLAT)
+            d["check_bank"]([0x400000, 1, 1] + peak(-4)[:4] + [0x7FFFFF] + [0] * 20)
 
     def test_listen_switches_back(self):
         seen = []
-        out = self.invoke("listen", "mild", 30, sleep=lambda s: seen.append(self.pointers()) if s == 30 else None)
-        self.assertEqual(seen, [[OWN] * 2])
-        self.assertIn("still selected on both", out)
-        self.assertEqual(self.pointers(), [FACTORY] * 2)
+        out = self.invoke("listen", "mild", 30, sleep=lambda s: seen.append(self.state()) if s == 30 else None)
+        self.assertEqual(seen, [[OWN, OWN, 1]])
+        self.assertIn("still on at the end", out)
+        self.assertEqual(self.state(), [FACTORY, FACTORY, 0])
+        writes = [a for a, _ in self.dev.writes if a in (FLAG, *POINTERS)]
+        self.assertEqual(writes, [*POINTERS, FLAG, FLAG, *POINTERS])  # flag last on, first off
 
     def test_interrupt_switches_back(self):
         def sleep(s):
@@ -132,13 +138,19 @@ class TestWrite(unittest.TestCase):
                 raise KeyboardInterrupt
         with self.assertRaises(KeyboardInterrupt):
             self.invoke("listen", "mild", 30, sleep=sleep)
-        self.assertEqual(self.pointers(), [FACTORY] * 2)
+        self.assertEqual(self.state(), [FACTORY, FACTORY, 0])
 
     def test_second_channel_fails(self):
         self.dev.hook = lambda a, v: FACTORY if a == POINTERS[1] else v
         with self.assertRaisesRegex(Error, "but read"):
             self.invoke("listen", "mild", 30)
-        self.assertEqual(self.pointers(), [FACTORY] * 2)
+        self.assertEqual(self.state(), [FACTORY, FACTORY, 0])
+        self.assertNotIn((FLAG, 1), self.dev.writes)
+
+    def test_restore_command(self):
+        self.dev.memory.update({POINTERS[0]: OWN, POINTERS[1]: OWN, FLAG: 1})
+        self.invoke("restore")
+        self.assertEqual(self.state(), [FACTORY, FACTORY, 0])
 
     def test_call_banks_are_left_alone(self):
         other = [FACTORY - 28, FACTORY - 56]
@@ -146,16 +158,20 @@ class TestWrite(unittest.TestCase):
         def sleep(s):
             if s == 30:
                 self.dev.memory.update(zip(POINTERS, other))
-        self.assertIn("changed the bank", self.invoke("listen", "mild", 30, sleep=sleep))
-        self.assertEqual(self.pointers(), other)
+                self.dev.memory[d["r"]["MODE"]] = 3
+        with self.assertRaisesRegex(Error, "DSP mode is 3"):
+            self.invoke("listen", "mild", 30, sleep=sleep)
+        self.assertEqual(self.state(), [*other, 1])
+        self.assertEqual(self.dev.writes.count((FLAG, 0)), 0)
 
     def test_failed_restore_is_reported(self):
-        self.dev.hook = lambda a, v: OWN if a in POINTERS else v
+        self.dev.hook = lambda a, v: 1 if a == FLAG else v
         with self.assertRaisesRegex(Error, "could not switch back"):
             self.invoke("listen", "mild", 30)
 
     def test_wrong_state_writes_nothing(self):
-        for address, value in ((d["r"]["MODE"], 3), (POINTERS[0], OWN), (FACTORY + 5, 1), (d["r"]["VERSION"], 0)):
+        for address, value in ((d["r"]["MODE"], 3), (POINTERS[0], OWN), (FACTORY + 5, 1), (d["r"]["VERSION"], 0),
+                               (FLAG, 1)):
             self.dev = Device()
             self.dev.memory[address] = value
             with self.assertRaises(Error):
@@ -164,7 +180,7 @@ class TestWrite(unittest.TestCase):
 
     def test_address_limits(self):
         for address, value in ((OWN - 1, 0), (OWN + 28, 0), (FACTORY, 0), (POINTERS[0], 0), (OWN, 1 << 24),
-                               (d["r"]["MODE"], 5)):
+                               (d["r"]["MODE"], 5), (FLAG, 2), (FLAG + 1, 1), (FLAG - 1, 0)):
             with self.assertRaises(Error):
                 d["build"](address, value, 4)
 

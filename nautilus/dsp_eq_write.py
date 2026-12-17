@@ -1,19 +1,20 @@
 #!/usr/bin/env python3
-"""Equalizer experiment for the MOMENTUM M2 AEBT (firmware 1.0.14 only).
-
-Result on one pair: writing works, but NO EFFECT on the music was audible, not even with "quiet".
+"""Own music equalizer for the MOMENTUM M2 AEBT (firmware 1.0.14 only), as an experiment.
 
   dsp_eq_write.py probe               write one unused word, read it back, restore it
   dsp_eq_write.py load mild           fill the unused bank 7, the sound does not change
-  dsp_eq_write.py listen mild         fill bank 7, switch to it, switch back after 30 s
-  dsp_eq_write.py restore             switch back to the factory bank 4
+  dsp_eq_write.py listen mild         fill bank 7, switch the equalizer on with it, undo after 30 s
+  dsp_eq_write.py restore             equalizer off, back to bank 4
 
-Nothing is sent without --send. Presets: mild, medium, strong, and quiet (factory curve, but 20 dB
-lower everywhere, to hear whether the bank is in use at all).
+Nothing is sent without --send. Presets cut the bass at 90 Hz: mild (-4 dB), medium (-7 dB),
+strong (-10 dB). "quiet" lowers everything by 20 dB, to hear whether the equalizer works at all.
+
+The factory leaves the equalizer switched off during music. Result on one pair over Bluetooth:
+selecting another bank alone is inaudible, switching the equalizer on with it works.
 EXPERIMENTAL: 0C/02 (Dsp_SetDm) writes to DSP memory and does not check the address.
-This script only writes to bank 7 and to the two bank pointers. It does not write to flash.
-Take the headphones off and turn the volume down before switching. Music must be playing.
-Background: NOTES.md, "Equalizer banks in the DSP".
+This script only writes to bank 7, the two bank pointers and the on/off flag of the equalizer.
+It does not write to flash. Take the headphones off and turn the volume down before switching.
+Music must be playing. Background: NOTES.md, "Equalizer banks in the DSP".
 """
 import argparse
 import hashlib
@@ -34,21 +35,26 @@ FACTORY, OWN = (r["BANKS"] + n * WORDS for n in (4, 7))
 POINTERS = tuple(r["CHANNELS"].values())
 FACTORY_SHA256 = "156a1bc2d0d24a8375ecc5a9109d578aac5e737360eacc21e36dcf2d426b5a31"
 MUSIC_MODE = 5
+FLAG = r["FLAGS"] + 2  # on/off flag of the equalizer module, 0 during music
 PROBE_ADDRESS, PROBE_VALUE = OWN + WORDS - 1, 0x123456  # last word of stage 5, which is not in use
 WRITE_TIMEOUT = 1.0
 
-# The factory stage 4 is +4 dB at 90 Hz and -7 dB overall. Only this stage is replaced.
-PRESETS = {"mild": 0, "medium": -3, "strong": -6}  # dB at 90 Hz instead of +4
-FREQ, Q, OVERALL, DESIGN_RATE = 90, 0.7, -7, 44100
+# Without the equalizer the music passes at 0 dB. The presets only cut, so nothing gets louder.
+PRESETS = {"mild": -4, "medium": -7, "strong": -10}  # dB at 90 Hz
+FREQ, Q, DESIGN_RATE = 90, 0.7, 44100
 QUIET = "quiet"
 QUIET_FACTOR = 0.1  # -20 dB
-LOUDER_LIMIT = 0.05  # dB, for rounding only
+LOUDER_LIMIT = 0.05  # dB above 0, for rounding only
+UNITY = [0x400000, 1]  # gain 0.5 with exponent 1, as in the flat banks of the firmware
 
 
 def build(address, value, sender):
     if address in POINTERS:
         if value not in (FACTORY, OWN):
             raise Error(f"pointer value {value:06X} is not allowed")
+    elif address == FLAG:
+        if value not in (0, 1):
+            raise Error("the flag can only be 0 or 1")
     elif not OWN <= address < OWN + WORDS:
         raise Error(f"writing to {address:06X} is not allowed")
     if not 0 <= value < 1 << 24:
@@ -86,28 +92,28 @@ def word(v):
 
 def bass_stage(gain):
     a, w = 10 ** (gain / 40), 2 * math.pi * FREQ / DESIGN_RATE
-    alpha, k = math.sin(w) / 2 / Q, 10 ** (OVERALL / 20)
+    alpha = math.sin(w) / 2 / Q
     a0, c = 1 + alpha / a, -2 * math.cos(w)
-    return [k * (1 + alpha * a) / a0, k * c / a0, k * (1 - alpha * a) / a0, c / a0, (1 - alpha / a) / a0]
+    return [(1 + alpha * a) / a0, c / a0, (1 - alpha * a) / a0, c / a0, (1 - alpha / a) / a0]
 
 
-def make_bank(factory, preset):
-    if preset == QUIET:  # scale b0, b1, b2 of stage 4
-        return (factory[:18] + [word(2 * r["fraction"](v) * QUIET_FACTOR) for v in factory[18:21]] + factory[21:])
-    return factory[:18] + [word(v) for v in bass_stage(PRESETS[preset])] + factory[23:]
+def make_bank(preset):
+    """One stage, the other stages are not in use."""
+    stage = [QUIET_FACTOR, 0, 0, 0, 0] if preset == QUIET else bass_stage(PRESETS[preset])
+    return UNITY + [1] + [word(v) for v in stage] + [0] * (WORDS - 8)
 
 
-def check_bank(factory, bank):
-    """Refuse unstable filters and anything louder than the factory curve."""
-    old, new = decode(factory), decode(bank)
-    for *_, a1, a2 in new[1]:
+def check_bank(bank):
+    """Refuse unstable filters and anything above 0 dB, which is the level without the equalizer."""
+    gain, stages = decode(bank)
+    for *_, a1, a2 in stages:
         if not (abs(a2) < 1 and abs(a1) < 1 + a2):
             raise Error("unstable filter refused")
     for rate in r["RATES"]:
         for i in range(400):
             f = 5 * (rate / 2 / 5) ** (i / 399)
-            if level(*new, f, rate) > level(*old, f, rate) + LOUDER_LIMIT:
-                raise Error(f"filter refused: louder than the factory setting at {f:.0f} Hz")
+            if level(gain, stages, f, rate) > LOUDER_LIMIT:
+                raise Error(f"filter refused: louder than without the equalizer at {f:.0f} Hz")
 
 
 def read_bank(link, start):
@@ -130,13 +136,12 @@ def check_mode(link):
 
 
 def prepare(link):
-    """Only continue from the untouched factory state. Returns bank 4."""
-    if check_state(link) != [FACTORY, FACTORY]:
-        raise Error("bank 4 is not active on both channels. If bank 7 is still active, run restore")
+    """Only continue from the untouched factory state: equalizer off, bank 4 selected and unchanged."""
+    if check_state(link) != [FACTORY, FACTORY] or read(link, FLAG):
+        raise Error("not the factory state (equalizer off, bank 4 on both channels). Run restore first")
     factory = read_bank(link, FACTORY)
     if hashlib.sha256(b"".join(v.to_bytes(3, "big") for v in factory)).hexdigest() != FACTORY_SHA256:
         raise Error("bank 4 differs from the known factory values")
-    return factory
 
 
 def probe(link):
@@ -152,28 +157,34 @@ def probe(link):
 
 
 def load(link, preset):
-    factory = prepare(link)
-    bank = make_bank(factory, preset)
-    check_bank(factory, bank)
+    prepare(link)
+    bank = make_bank(preset)
+    check_bank(bank)
     for i, value in enumerate(bank):
         write(link, OWN + i, value)
     if read_bank(link, OWN) != bank:
         raise Error("bank 7 is not complete")
     print(f"Bank 7 filled with '{preset}' and verified")
     print("      Hz " + "".join(f"{f:>7}" for f in r["CURVE"]))
-    for name, b in (("factory", factory), (preset, bank)):
-        print(name.ljust(9) + "".join(f"{level(*decode(b), f, DESIGN_RATE):7.1f}" for f in r["CURVE"]))
+    print(preset.ljust(9) + "".join(f"{level(*decode(bank), f, DESIGN_RATE):7.1f}" for f in r["CURVE"]))
     sys.stdout.flush()
 
 
 def restore(link):
-    """Point both channels back to bank 4. Other banks, for example during a call, stay as they are."""
+    """Equalizer off, then both channels back to bank 4.
+
+    Only in music mode and only where bank 7 is selected: in other modes, for example during a call,
+    the firmware has set flag and banks itself.
+    """
     failed = []
-    for pointer in POINTERS:
+    for address in (FLAG, *POINTERS):
         for _ in range(3):
             try:
-                if read(link, pointer) == OWN:
-                    write(link, pointer, FACTORY)
+                if address == FLAG:
+                    if read(link, r["MODE"]) == MUSIC_MODE and read(link, FLAG):
+                        write(link, FLAG, 0)
+                elif read(link, address) == OWN:
+                    write(link, address, FACTORY)
                 break
             except (Error, OSError) as e:
                 error = e
@@ -190,14 +201,14 @@ def listen(link, preset, seconds):
         check_mode(link)
         for pointer in POINTERS:
             write(link, pointer, OWN)
-        print(f"Bank 7 is active for {seconds} s, Ctrl+C ends it early", flush=True)
+        write(link, FLAG, 1)
+        print(f"The equalizer is on with bank 7 for {seconds} s, Ctrl+C ends it early", flush=True)
         time.sleep(seconds)
         check_mode(link)
-        now = [read(link, p) for p in POINTERS]
-        if now == [OWN, OWN]:
-            print("Bank 7 was still selected on both channels at the end")
+        if [read(link, p) for p in POINTERS] == [OWN, OWN] and read(link, FLAG) == 1:
+            print("Equalizer and bank 7 were still on at the end")
         else:
-            print("The headphones changed the bank in the meantime: " + ", ".join(f"{p:06X}" for p in now))
+            print("The headphones changed the equalizer settings in the meantime")
     finally:
         handlers = [(s, signal.signal(s, signal.SIG_IGN)) for s in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)]
         try:
@@ -205,7 +216,7 @@ def listen(link, preset, seconds):
         finally:
             for s, handler in handlers:
                 signal.signal(s, handler)
-    print("Bank 7 is no longer active")
+    print("The equalizer is off again, bank 4 is selected")
 
 
 def interrupt(signum, frame):
@@ -236,12 +247,14 @@ def main():
         if args.action == "probe":
             print(f"  {PROBE_ADDRESS:06X}  {PROBE_VALUE:06X}, then the old value again")
         if args.preset:
-            print(f"  {OWN:06X}-{OWN + WORDS - 1:06X}  bank 7: copy of bank 4, "
+            print(f"  {OWN:06X}-{OWN + WORDS - 1:06X}  bank 7: "
                   + ("20 dB lower everywhere" if args.preset == QUIET
-                     else f"{PRESETS[args.preset]} dB instead of +4 dB at {FREQ} Hz"))
+                     else f"{PRESETS[args.preset]} dB at {FREQ} Hz, 0 dB elsewhere"))
         if args.action == "listen":
-            print("".join(f"  {p:06X}  {OWN:06X} (bank 7)\n" for p in POINTERS) + f"  after {args.seconds} s:")
+            print("".join(f"  {p:06X}  {OWN:06X} (bank 7)\n" for p in POINTERS)
+                  + f"  {FLAG:06X}  000001 (equalizer on)\n  after {args.seconds} s:")
         if args.action in ("listen", "restore"):
+            print(f"  {FLAG:06X}  000000 (equalizer off)")
             print("\n".join(f"  {p:06X}  {FACTORY:06X} (bank 4)" for p in POINTERS))
         return
     for s in (signal.SIGTERM, signal.SIGHUP):
@@ -259,9 +272,9 @@ def main():
         else:
             check_state(link)
             restore(link)
-            print("Bank 7 is not active")
+            print("The equalizer is off, bank 4 is selected")
     except KeyboardInterrupt:
-        sys.exit("Interrupted. Bank 7 is not active.")
+        sys.exit("Interrupted. The equalizer is off.")
     except (Error, OSError) as e:
         sys.exit(f"Error: {e}")
     finally:

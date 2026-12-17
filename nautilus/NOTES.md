@@ -14,7 +14,7 @@ As of 2026-12-18
 - Writing to flash, PSKeys, memory or calibration (11/02, 03/19, 0D/03-04, 0C/02, 03/00/02, 10/06, 02/20,
   and 03/13 and 10/08, which store filter values permanently)
   can damage the device permanently. Only exception so far: 0C/02 for DSP memory through `dsp_eq_write.py`, which limits
-  the addresses to the unused equalizer bank 7 and the two bank pointers.
+  the addresses to the unused equalizer bank 7, the two bank pointers and the on/off flag of the equalizer.
 - USB HID: both times a GAIA frame with checksum (flags=1) was sent, a USB reset occurred.
 
 ## DFU mode
@@ -358,6 +358,10 @@ first, 0 ends a list. A list is addressed as E00000 + index; index 0 is file byt
   the mode apply (13F3, 4 words per mode from 6359).
 - **Flags read during music on 2026-12-18** (`dsp_eq_read.py --modules`): on are 19, 27, 2C and 37, **the equalizer (02)
   is off**, and no mask was sent. So the factory equalizer is not the source of the strong bass.
+- **Own equalizer works (2026-12-18, Bluetooth, reported by the listener):** `dsp_eq_write.py listen` fills bank 7, points
+  both structures to it and sets flag 6161 to 1 with 0C/02. The effect was audible. Afterwards the script sets the flag
+  to 0 and the pointers back to bank 4. Open: which presets were tried, whether it clicks when switching, and whether
+  the setting survives a pause, a track change or a restart.
 - The modules that are on in these chains, read from the code and not yet from the device: 18FA (2C) and 1CB9 (19) end
   in the gain loop at 20B8, and 174C (37) copies or mixes buffers (20C2). No filter was found among them. Where 27 is
   used is open.
