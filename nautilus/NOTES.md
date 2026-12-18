@@ -34,6 +34,15 @@ There are two stages. Both show up as 1395:ffff (tested over USB on 2026-12-17):
 - Bluetooth Classic, RFCOMM, service "Nautilus", UUID 1ddce62a-ecb1-4455-8153-0743c87aec9f
 - The channel has always been 2 so far; better look it up via SDP (`sdp_dump.py <MAC>`)
 - No GAIA service and no SPP (0x1101) in SDP
+- **Services in the firmware (2026-12-18, read from the service records in `vm.app`, not from the device):** 1200 (device
+  ID), 110A/110B (audio), 110C/110E/110F (remote control), 1108/1131/111E/1203 (headset and hands-free), Nautilus, and
+  180F (battery) with ATT. Nautilus is the only 128-bit UUID.
+- **No Apple accessory protocol:** the iAP UUID (00000000-deca-fade-deca-deafdecacaff) and the strings "iAP" and "Apple"
+  occur neither in `vm.app` nor in the two full firmware files.
+- **Low Energy only for the battery:** advertising data at byte 0x490F8 of `vm.app` (flags 0x0A, service 180F), and a
+  GATT table from about 0x49160 with device name (2A00), appearance (2A01) and battery level (2A19). There is no vendor
+  service, so Nautilus cannot be reached over Low Energy. An iOS app could therefore only read the battery level.
+  Not checked: whether the firmware switches the advertising on, and the stack firmware inside the chip.
 
 ## Frame (fields are u16 little endian)
     EB FE | 0001 | type | 0000 | length | CRC | group | command | data | 2A
