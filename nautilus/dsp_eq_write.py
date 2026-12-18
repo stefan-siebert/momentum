@@ -11,8 +11,16 @@
 The setting is only in the memory of the DSP. It is probably lost when the music pauses, a call
 comes in or the headphones restart; then run "on" again.
 
-Nothing is sent without --send. Presets cut the bass at 90 Hz: mild (-4 dB), medium (-7 dB),
-strong (-10 dB). "quiet" lowers everything by 20 dB, to hear whether the equalizer works at all.
+  dsp_eq_write.py on --band peak:90:-6:0.7 --band lowshelf:40:-3
+                                      own filters instead of a preset, up to 5 bands
+  dsp_eq_write.py on --band highshelf:8000:3 --preamp -3
+                                      a boost needs a lower overall level
+
+Nothing is sent without --send; on, listen and load then only show the calculated curve.
+Presets cut the bass at 90 Hz: mild (-4 dB), medium (-7 dB), strong (-10 dB). "quiet" lowers
+everything by 20 dB, to hear whether the equalizer works at all.
+A band is FORM:HZ:DB[:Q] with the forms peak, lowshelf and highshelf. The curve must not exceed
+0 dB anywhere, which is the level without the equalizer. Boosts have never run on the headphones.
 
 The factory leaves the equalizer switched off during music. Result on one pair over Bluetooth:
 selecting another bank alone is inaudible, switching the equalizer on with it works.
@@ -45,11 +53,16 @@ PROBE_ADDRESS, PROBE_VALUE = OWN + WORDS - 1, 0x123456  # last word of stage 5, 
 WRITE_TIMEOUT = 1.0
 
 # Without the equalizer the music passes at 0 dB. The presets only cut, so nothing gets louder.
-PRESETS = {"mild": -4, "medium": -7, "strong": -10}  # dB at 90 Hz
-FREQ, Q, DESIGN_RATE = 90, 0.7, 44100
+# A setting is (bands, preamp in dB); a band is (form, Hz, dB, Q).
+DESIGN_RATE = 44100
 QUIET = "quiet"
-QUIET_FACTOR = 0.1  # -20 dB
+PRESETS = {**{name: ([("peak", 90, gain, 0.7)], 0) for name, gain in (("mild", -4), ("medium", -7), ("strong", -10))},
+           QUIET: ([], -20)}
+FORMS = {"peak": 0.7, "lowshelf": 0.707, "highshelf": 0.707}  # default Q
+MAX_BANDS = 5
+LIMITS = {"Hz": (20, 20000), "dB": (-24, 6), "Q": (0.2, 8), "preamp": (-24, 0)}
 LOUDER_LIMIT = 0.05  # dB above 0, for rounding only
+ROUNDING_LIMIT = 0.5  # dB between the wanted curve and the 24-bit values
 UNITY = [0x400000, 1]  # gain 0.5 with exponent 1, as in the flat banks of the firmware
 
 
@@ -95,30 +108,89 @@ def word(v):
     return raw & 0xFFFFFF
 
 
-def bass_stage(gain):
-    a, w = 10 ** (gain / 40), 2 * math.pi * FREQ / DESIGN_RATE
-    alpha = math.sin(w) / 2 / Q
-    a0, c = 1 + alpha / a, -2 * math.cos(w)
-    return [(1 + alpha * a) / a0, c / a0, (1 - alpha * a) / a0, c / a0, (1 - alpha / a) / a0]
+def parse_band(text):
+    """FORM:HZ:DB[:Q]"""
+    parts = text.split(":")
+    if len(parts) not in (3, 4) or parts[0] not in FORMS:
+        raise argparse.ArgumentTypeError("use FORM:HZ:DB[:Q] with peak, lowshelf or highshelf")
+    try:
+        values = [float(v) for v in parts[1:]]
+    except ValueError:
+        raise argparse.ArgumentTypeError("Hz, dB and Q must be numbers") from None
+    values += [FORMS[parts[0]]] * (4 - len(parts))
+    for name, value in zip(("Hz", "dB", "Q"), values):
+        in_range(name, value)
+    return (parts[0], *values)
 
 
-def make_bank(preset):
-    """One stage, the other stages are not in use."""
-    stage = [QUIET_FACTOR, 0, 0, 0, 0] if preset == QUIET else bass_stage(PRESETS[preset])
-    return UNITY + [1] + [word(v) for v in stage] + [0] * (WORDS - 8)
+def in_range(name, value):
+    low, high = LIMITS[name]
+    if not low <= value <= high:  # also refuses NaN
+        raise argparse.ArgumentTypeError(f"{name} must be {low} to {high}")
+    return value
+
+
+def stage(form, freq, gain, q):
+    """Audio EQ Cookbook (R. Bristow-Johnson), normalized: b0, b1, b2, a1, a2."""
+    a, w = 10 ** (gain / 40), 2 * math.pi * freq / DESIGN_RATE
+    alpha, c = math.sin(w) / 2 / q, math.cos(w)
+    if form == "peak":
+        b, den = [1 + alpha * a, -2 * c, 1 - alpha * a], [1 + alpha / a, -2 * c, 1 - alpha / a]
+    else:
+        s = 1 if form == "lowshelf" else -1  # the high shelf mirrors the low shelf
+        k = 2 * math.sqrt(a) * alpha
+        b = [a * (a + 1 - s * (a - 1) * c + k), s * 2 * a * (a - 1 - s * (a + 1) * c), a * (a + 1 - s * (a - 1) * c - k)]
+        den = [a + 1 + s * (a - 1) * c + k, -s * 2 * (a - 1 + s * (a + 1) * c), a + 1 + s * (a - 1) * c - k]
+    return [v / den[0] for v in (*b, *den[1:])]
+
+
+def make_bank(setting):
+    """Cuts first, and the preamp in the first stage, so that no stage output exceeds 0 dB."""
+    bands, preamp = PRESETS[setting] if isinstance(setting, str) else setting
+    if len(bands) > MAX_BANDS:
+        raise Error(f"at most {MAX_BANDS} bands")
+    stages = [stage(*band) for band in sorted(bands, key=lambda band: band[2])] or [[1, 0, 0, 0, 0]]
+    stages[0][:3] = [v * 10 ** (preamp / 20) for v in stages[0][:3]]
+    try:
+        bank = UNITY + [len(stages)] + [word(v) for s in stages for v in s]
+    except Error:
+        raise Error("filter refused: values too large for the DSP, use a smaller boost or a lower Q") from None
+    bank += [0] * (WORDS - len(bank))
+    for rate in r["RATES"]:
+        for f in grid(rate):
+            if abs(level(1, stages, f, rate) - level(*decode(bank), f, rate)) > ROUNDING_LIMIT:
+                raise Error("filter refused: too narrow or too low for the 24-bit values of the DSP")
+    return bank
+
+
+def grid(rate):
+    return [5 * (rate / 2 / 5) ** (i / 399) for i in range(400)]
 
 
 def check_bank(bank):
-    """Refuse unstable filters and anything above 0 dB, which is the level without the equalizer."""
+    """Refuse unstable filters and anything above 0 dB, also after each single stage."""
     gain, stages = decode(bank)
     for *_, a1, a2 in stages:
         if not (abs(a2) < 1 and abs(a1) < 1 + a2):
             raise Error("unstable filter refused")
     for rate in r["RATES"]:
-        for i in range(400):
-            f = 5 * (rate / 2 / 5) ** (i / 399)
-            if level(gain, stages, f, rate) > LOUDER_LIMIT:
-                raise Error(f"filter refused: louder than without the equalizer at {f:.0f} Hz")
+        for f in grid(rate):
+            for n in range(1, len(stages) + 1) or [0]:  # the gain alone counts too
+                if level(gain, stages[:n], f, rate) > LOUDER_LIMIT:
+                    raise Error(f"filter refused: above 0 dB at {f:.0f} Hz. Lower --preamp, for example by 1 dB")
+
+
+def label(setting):
+    return setting if isinstance(setting, str) else "own values"
+
+
+def row(setting):
+    return setting if isinstance(setting, str) else "own"
+
+
+def show_curve(name, bank):
+    print("      Hz " + "".join(f"{f:>7}" for f in r["CURVE"]))
+    print(name[:8].ljust(9) + "".join(f"{level(*decode(bank), f, DESIGN_RATE):7.1f}" for f in r["CURVE"]))
 
 
 def read_bank(link, start):
@@ -169,9 +241,8 @@ def load(link, preset):
         write(link, OWN + i, value)
     if read_bank(link, OWN) != bank:
         raise Error("bank 7 is not complete")
-    print(f"Bank 7 filled with '{preset}' and verified")
-    print("      Hz " + "".join(f"{f:>7}" for f in r["CURVE"]))
-    print(preset.ljust(9) + "".join(f"{level(*decode(bank), f, DESIGN_RATE):7.1f}" for f in r["CURVE"]))
+    print(f"Bank 7 filled with {label(preset)} and verified")
+    show_curve(row(preset), bank)
     sys.stdout.flush()
 
 
@@ -204,8 +275,9 @@ def status(link):
     state = [*check_state(link), read(link, FLAG)]
     if state == [OWN, OWN, 1]:
         bank = read_bank(link, OWN)
-        name = next((p for p in (*PRESETS, QUIET) if make_bank(p) == bank), "unknown values")
+        name = next((p for p in PRESETS if make_bank(p) == bank), "own values")
         print(f"The own equalizer is on ({name})")
+        show_curve(name.split()[0], bank)
     elif state == [FACTORY, FACTORY, 0]:
         print("The equalizer is off (factory state)")
     else:
@@ -224,7 +296,7 @@ def listen(link, preset, seconds=None):
             write(link, pointer, OWN)
         write(link, FLAG, 1)
         if seconds is None:
-            print(f"The equalizer is on with '{preset}' and stays on")
+            print(f"The equalizer is on with {label(preset)} and stays on")
             return
         print(f"The equalizer is on with bank 7 for {seconds} s, Ctrl+C ends it early", flush=True)
         time.sleep(seconds)
@@ -264,15 +336,29 @@ def seconds(text):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("action", choices=("on", "off", "status", "listen", "load", "probe", "restore"))
-    ap.add_argument("preset", nargs="?", choices=(*PRESETS, QUIET))
+    ap.add_argument("preset", nargs="?", choices=PRESETS)
+    ap.add_argument("--band", action="append", type=parse_band, default=[], metavar="FORM:HZ:DB[:Q]",
+                    help="own filter, up to 5 times")
+    ap.add_argument("--preamp", type=lambda v: in_range("preamp", float(v)), default=0, metavar="DB",
+                    help="overall level for own filters, -24 to 0")
     ap.add_argument("--send", action="store_true", help="really write to the headphones")
     ap.add_argument("--seconds", type=seconds, default=30, help="listening time, 5 to 120 (default 30)")
     way = ap.add_mutually_exclusive_group()
     way.add_argument("--usb", dest="way", action="store_const", const="usb", help="use USB only")
     way.add_argument("--bt", dest="way", action="store_const", const="bt", help="use Bluetooth only")
     args = ap.parse_args()
-    if (args.action in ("on", "load", "listen")) != bool(args.preset):
-        ap.error("on, load and listen need a preset, the other actions take none")
+    own = bool(args.band or args.preamp)
+    if args.preset and own:
+        ap.error("use either a preset or --band and --preamp")
+    if (args.action in ("on", "load", "listen")) != bool(args.preset or own):
+        ap.error("on, load and listen need a preset or --band, the other actions take none")
+    setting = args.preset or (args.band, args.preamp)
+    if args.action in ("on", "load", "listen"):
+        try:
+            bank = make_bank(setting)
+            check_bank(bank)
+        except Error as e:
+            sys.exit(f"Error: {e}")
     if args.action == "restore":
         args.action = "off"
     if not args.send and args.action == "status":
@@ -282,10 +368,9 @@ def main():
         print("Nothing sent. Planned writes with 0C/02, each one read back:")
         if args.action == "probe":
             print(f"  {PROBE_ADDRESS:06X}  {PROBE_VALUE:06X}, then the old value again")
-        if args.preset:
-            print(f"  {OWN:06X}-{OWN + WORDS - 1:06X}  bank 7: "
-                  + ("20 dB lower everywhere" if args.preset == QUIET
-                     else f"{PRESETS[args.preset]} dB at {FREQ} Hz, 0 dB elsewhere"))
+        if args.action in ("on", "load", "listen"):
+            print(f"  {OWN:06X}-{OWN + WORDS - 1:06X}  bank 7 with {label(setting)}, {bank[2]} of 5 stages:")
+            show_curve(row(setting), bank)
         if args.action in ("on", "listen"):
             print("".join(f"  {p:06X}  {OWN:06X} (bank 7)\n" for p in POINTERS)
                   + f"  {FLAG:06X}  000001 (equalizer on)" + (f"\n  after {args.seconds} s:" * (args.action == "listen")))
@@ -302,11 +387,11 @@ def main():
         if args.action == "probe":
             probe(link)
         elif args.action == "load":
-            load(link, args.preset)
+            load(link, setting)
         elif args.action == "status":
             status(link)
         elif args.action in ("on", "listen"):
-            listen(link, args.preset, args.seconds if args.action == "listen" else None)
+            listen(link, setting, args.seconds if args.action == "listen" else None)
         else:
             check_state(link)
             restore(link)

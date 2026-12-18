@@ -14,7 +14,7 @@ FACTORY, OWN, POINTERS, FLAG = d["FACTORY"], d["OWN"], d["POINTERS"], d["FLAG"]
 
 
 def peak(gain):
-    return [d["word"](v) for v in d["bass_stage"](gain)]
+    return [d["word"](v) for v in d["stage"]("peak", 90, gain, 0.7)]
 
 
 FLAT = [0x400000, 0, 0, 0, 0]
@@ -115,10 +115,66 @@ class TestWrite(unittest.TestCase):
         for f in (20, 90, 1000, 10000):
             self.assertAlmostEqual(d["level"](*d["decode"](bank), f, 44100), -20, places=2)
 
+    def curve(self, bands, preamp=0):
+        bank = d["make_bank"]((bands, preamp))
+        d["check_bank"](bank)
+        return lambda f: d["level"](*d["decode"](bank), f, 44100)
+
+    def test_own_bands(self):
+        at = self.curve([("lowshelf", 100, -6, 0.707), ("peak", 1000, -3, 2), ("highshelf", 8000, -4, 0.707)])
+        for f, want in ((20, -6), (1000, -3), (3000, 0), (20000, -4)):
+            self.assertAlmostEqual(at(f), want, delta=0.3)
+        self.assertEqual(d["make_bank"](([("peak", 90, -4, 0.7)], 0)), d["make_bank"]("mild"))
+
+    def test_boost_needs_preamp(self):
+        boost = [("peak", 90, -6, 0.7), ("highshelf", 8000, 3, 0.707)]
+        with self.assertRaisesRegex(Error, "above 0 dB"):
+            d["check_bank"](d["make_bank"]((boost, 0)))
+        at = self.curve(boost, -3)
+        self.assertAlmostEqual(at(20000), 0, delta=0.1)
+        self.assertAlmostEqual(at(90), -9, delta=0.2)
+
+    def test_no_stage_output_above_0_db(self):
+        # in the order given, the boost would come first and exceed 0 dB before the cut
+        bank = d["make_bank"]((([("peak", 1000, 6, 1), ("peak", 1000, -6, 1)]), 0))
+        d["check_bank"](bank)
+        gain, stages = d["decode"](bank)
+        self.assertLess(d["level"](gain, stages[:1], 1000, 44100), -5)
+
+    def test_five_bands_fill_the_bank_and_six_are_refused(self):
+        bands = [("peak", f, -3, 1) for f in (60, 250, 1000, 4000, 12000)]
+        bank = d["make_bank"]((bands, 0))
+        self.assertEqual((len(bank), bank[2]), (28, 5))
+        with self.assertRaisesRegex(Error, "at most 5"):
+            d["make_bank"]((bands + bands[:1], 0))
+        out = self.invoke("listen", (bands, 0))
+        self.assertIn("own values", out)
+        self.assertEqual([self.dev.memory[OWN + i] for i in range(28)], bank)
+        self.assertIn("is on (own values)", self.invoke("status"))
+
+    def test_band_arguments(self):
+        self.assertEqual(d["parse_band"]("peak:90:-6"), ("peak", 90, -6, 0.7))
+        self.assertEqual(d["parse_band"]("lowshelf:40:-3:0.5"), ("lowshelf", 40, -3, 0.5))
+        for text in ("peak:90", "notch:90:-6", "peak:10:-6", "peak:90:7", "peak:90:-6:0.1", "peak:x:1", "peak:nan:-6",
+                     "peak:90:-6:1:2"):
+            with self.assertRaises(d["argparse"].ArgumentTypeError, msg=text):
+                d["parse_band"](text)
+
+    def test_every_allowed_cut_is_accurate_or_refused(self):
+        for form in d["FORMS"]:
+            for freq in (20, 90, 1000, 20000):
+                for q in (0.2, 0.7, 8):
+                    try:
+                        bank = d["make_bank"](([(form, freq, -24, q)], 0))
+                    except Error as e:
+                        self.assertIn("refused", str(e))
+                        continue
+                    self.assertEqual(len(bank), 28)
+
     def test_louder_and_unstable_refused(self):
-        with self.assertRaisesRegex(Error, "louder"):
+        with self.assertRaisesRegex(Error, "above 0 dB"):
             d["check_bank"]([0x400000, 1, 1] + peak(1) + [0] * 20)
-        with self.assertRaisesRegex(Error, "louder"):
+        with self.assertRaisesRegex(Error, "above 0 dB"):
             d["check_bank"]([0x400000, 2, 0] + [0] * 25)
         with self.assertRaisesRegex(Error, "unstable"):
             d["check_bank"]([0x400000, 1, 1] + peak(-4)[:4] + [0x7FFFFF] + [0] * 20)

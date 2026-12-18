@@ -363,6 +363,10 @@ first, 0 ends a list. A list is addressed as E00000 + index; index 0 is file byt
   to 0 and the pointers back to bank 4. Listening impression (one listener, a bass-heavy metal track): without the equalizer the bass booms badly, and
   at least "mild" (-4 dB at 90 Hz) is wanted. The setting survived a track change, and no click was heard when
   switching the equalizer or ANC. Open: whether it survives a pause or a restart.
+- **Own bands (2026-12-18, Bluetooth, reported by the listener):** `on --band FORM:HZ:DB[:Q]` takes up to five peak or
+  shelf filters and an optional `--preamp`. A setting with own bands ran on the headphones and `off` restored the
+  factory state. Boosts have not been confirmed on the device. Filters near 20 to 30 Hz can be refused, because the
+  24-bit rounding lifts the curve above 0 dB; a preamp of about -1 dB helps.
 - The modules that are on in these chains, read from the code and not yet from the device: 18FA (2C) and 1CB9 (19) end
   in the gain loop at 20B8, and 174C (37) copies or mixes buffers (20C2). No filter was found among them. Where 27 is
   used is open.
